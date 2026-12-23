@@ -1,0 +1,147 @@
+# Geodessa
+
+Geodesics and points on the Earth, the Moon, Mars, or any ellipsoid,
+the same in every language. Geodessa solves distance and direction
+problems by Charles Karney's algorithms, accurate to nanometers and
+always converging, nearly antipodal points included, where Vincenty's
+method fails. It's pure Temper, so C++, C#, Java, JavaScript, Lua,
+Python, and Rust get the same results, checked on each against
+Karney's own test set.
+
+**Status: early, part of phase 1 of [the plan](docs/plan.md).** What
+works now: ellipsoids (WGS84, GRS80, other bodies, or any `a` and `f`,
+oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER frames,
+the classic sphere formulas, and Karney's inverse and direct geodesics
+with waypoints, reduced length, and area under a geodesic. Polygon
+areas, rhumb lines, coordinate strings, geohashes, and map tiles come
+next. Geodessa stays beta until Temper's translations reach 1.0, and
+the API will change.
+
+## Example
+
+In Temper:
+
+```temper
+let geod = wgs84.geodesic();
+
+// JFK to Paris CDG: the distance and both azimuths.
+let r = geod.inverse(40.6, -73.8, 49.01666667, 2.55);
+r.s12;    // 5853226.255… m
+r.azi1;   // 53.47022…°, clockwise from north
+r.azi2;   // 111.59367…°, on arrival
+
+// Where 5,850 km at 53.5° leads.
+let d = geod.direct(40.63972222, -73.77888889, 53.5, 5850.0e3);
+d.lat2;   // 49.01467…
+d.lon2;   // 2.56106…
+
+// Wellington to Salamanca, where Vincenty's method doesn't converge.
+geod.inverse(-(41.0 + 19.0 / 60.0), 174.0 + 49.0 / 60.0, 40.0 + 58.0 / 60.0, -5.5).s12;
+// 19960543.857… m
+
+// Five evenly spaced points along the way, ends included.
+geod.waypoints(40.6, -73.8, 49.01666667, 2.55, 5);
+
+// Mars, and a local frame there: azimuth, elevation, and range.
+let frame = iauMars.localFrame(18.65, 226.2, 0.0);
+frame.toAer(18.7, 226.3, 1000.0);
+
+// The sphere formulas, for comparison: up to about 0.5% off.
+sphereEarth.distance(40.6, -73.8, 49.01666667, 2.55);
+```
+
+Latitude always comes first, in degrees, and lengths are in meters.
+`Ellipsoid.fromFlattening(a, f)`, `Ellipsoid.fromAxes(a, b)`, and
+`Ellipsoid.sphere(r)` make other ellipsoids, or throw an
+`InvalidEllipsoid` (a `GeodessaError`) for a radius that isn't finite
+and positive.
+
+## Accuracy
+
+On a 1,000-geodesic sample of Karney's test set (all nine of its
+groups: random, nearly antipodal, short, near the poles, nearly
+meridional and equatorial, and between and near vertices), every
+backend gives the same largest errors:
+
+| | Largest error |
+|---|---|
+| Inverse distance | 7 nm |
+| Inverse azimuths (× reduced length) | 3 nm |
+| Direct position | 7 nm |
+| Direct azimuth (× reduced length) | 9 nm |
+| Reduced length | 6 nm |
+| Area under the geodesic | 1.8 m² of up to 2.5 × 10¹⁴ m² |
+
+The one exception is the area for geodesics with ends near opposite
+poles, off by up to 1,600 m², exactly as GeographicLib's own Python
+version gives on the same lines.
+
+On other bodies, against geodesics computed independently by
+numerical integration: a few nanometers on Mercury, Mars, and prolate
+ellipsoids to f = -1/50. The series are of sixth order in the
+flattening, so on Jupiter (f ≈ 1/15) the error is about 0.6 mm and on
+Saturn (f ≈ 1/10) about 1 cm; an exact method for large flattening is
+in the plan.
+
+Geodetic to ECEF and back round-trips to 10⁻¹² degrees and 10 nm in
+height, from below the surface to beyond geostationary orbit, on the
+Earth, Mars, the Moon, Jupiter, and a prolate ellipsoid.
+
+## Ellipsoids
+
+`wgs84` and `grs80` from their defining constants, and, from the IAU
+Working Group on Cartographic Coordinates and Rotational Elements'
+2015 report (Archinal et al., 2018), `iauSun`, `iauMercury`,
+`iauVenus`, `iauEarth`, `iauMoon`, `iauMars`, `iauJupiter`,
+`iauSaturn`, `iauUranus`, `iauNeptune`, and `iauPluto`, as spheres
+where the report gives spheres. See
+[src/ellipsoid.temper.md](src/ellipsoid.temper.md).
+
+## Tests
+
+- **Karney's test set** for geodesics (Zenodo, CC0): every 500th line
+  of each group, vendored in
+  [tests/geodtest](tests/geodtest/GeodTest-sample.dat), and turned into
+  Temper by `scripts/geodtest.py`.
+- **GeographicLib's own cases** (MIT): its twenty test geodesics with
+  every output, and its `GeodSolve` regressions (prolate and very
+  flattened ellipsoids, poles, the equator, NaN, tiny lines).
+- **Other bodies**, by numerical integration in `scripts/bodies.py`,
+  which agrees with Karney's test set to 17 nm on WGS84.
+- Hand-written tests for the math helpers, frames, and sphere formulas.
+
+## Development
+
+Written with Claude Code and Opus 5.5.
+
+Run tests with [Temper](https://temperlang.dev/), on the interpreter
+while working:
+
+    temper test
+
+Or on every backend:
+
+    temper test -b cpp -b csharp -b java -b js -b lua -b py -b rust
+
+After changing the sample or the scripts, regenerate the test cases
+(the full test set, GeodTest.dat, comes from Zenodo,
+doi:10.5281/zenodo.32156):
+
+    uv run scripts/geodtest.py [sample GeodTest.dat]
+    uv run scripts/bodies.py
+
+Source files in `src/` are literate Markdown: `math.temper.md` has the
+math helpers, `ellipsoid.temper.md` the ellipsoids, `frames.temper.md`
+ECEF and the local frames, `sphere.temper.md` the sphere formulas, and
+`geodesic.temper.md` Karney's geodesics. The `*-tests.temper.md` files
+and `geodtest.temper.md` are tests; `*-cases.temper.md` are generated.
+
+CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
+backend, and on Lua 5.1 and LuaJIT, with Temper's compiler built from
+a pinned commit, and checks the generated cases are current.
+
+## License
+
+Apache-2.0 OR MIT, at your option; see [COPYRIGHT](COPYRIGHT).
+GeographicLib's code and cases are MIT, and Karney's test set CC0; see
+[NOTICE](NOTICE).
