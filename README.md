@@ -182,9 +182,9 @@ ECEF and the local frames, `sphere.temper.md` the sphere formulas,
 `geodesic.temper.md` Karney's geodesics, `polygon.temper.md` polygons,
 `rhumb.temper.md` rhumb lines, `dms.temper.md` coordinate strings,
 `geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
-tiles; the newer modules keep their tests at the end of the same
-file. The `*-tests.temper.md` files and `geodtest.temper.md` are tests;
-`*-cases.temper.md` are generated.
+tiles. Each ends with tests of its own code. `geodtest.temper.md` checks
+geodesics against Karney's test set, and `*-cases.temper.md` are
+generated.
 
 CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
 backend, and on Lua 5.1 and LuaJIT, with Temper's compiler built from
