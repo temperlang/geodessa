@@ -1,0 +1,37 @@
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[[package]]
+name = "geodessa"
+version = "0.1.0"
+source = { editable = "../../../temper.out/py/geodessa" }
+dependencies = [
+    { name = "temper-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "temper-core", specifier = "==0.7.0.dev0" }]
+
+[package.metadata.requires-dev]
+test = [{ name = "temper-std", specifier = "==0.7.0.dev0" }]
+
+[[package]]
+name = "geodessa-tour"
+version = "0.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "geodessa" },
+    { name = "temper-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "geodessa", editable = "../../../temper.out/py/geodessa" },
+    { name = "temper-core", editable = "../../../temper.out/py/temper-core" },
+]
+
+[[package]]
+name = "temper-core"
+version = "0.7.0.dev0"
+source = { editable = "../../../temper.out/py/temper-core" }

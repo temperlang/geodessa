@@ -188,6 +188,19 @@ doi:10.5281/zenodo.32156):
     uv run scripts/geohash.py
     npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
+The tour in [demos/](demos/README.md), the same small program in every
+language, must print the same text in all of them:
+
+    uv run demos/run.py [LANGUAGE ...]
+
+The project site, in `site/` (a live globe, the tours, and the
+benchmarks), builds from Geodessa's JavaScript output, and checks the
+globe's numbers against the tour's transcript; see `site/build.py`. Its
+coastlines are Natural Earth's (public domain), packed by
+`uv run scripts/coastlines.py`:
+
+    npm ci --prefix site && temper build -b js && uv run site/build.py
+
 The repo's uv project (`pyproject.toml`) holds the scripts'
 development dependencies: GeographicLib's Python package, only as a
 reference to compare against, never a dependency of the library;
@@ -206,10 +219,12 @@ generated.
 
 CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
 backend, and on Lua 5.1 and LuaJIT, with Temper's compiler built from
-a pinned commit, and checks the generated cases are current.
+a pinned commit, runs the tours, checks the generated cases are
+current, and builds and publishes the site.
 
 ## License
 
 Apache-2.0 OR MIT, at your option; see [COPYRIGHT](COPYRIGHT).
-GeographicLib's code and cases are MIT, and Karney's test set CC0; see
+GeographicLib's code and cases are MIT, Karney's test set CC0, and the
+site's coastlines from Natural Earth, public domain; see
 [NOTICE](NOTICE).

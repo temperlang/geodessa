@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Geodessa: benchmarks</title>
+  <meta name="description" content="How fast Geodessa solves geodesic inverse problems in each of its seven languages, beside GeographicLib's own JavaScript and Python, with the caveats.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#results">Skip to the results</a>
+  <header class="top">
+    <div class="wrap bar">
+      <p class="brand"><a href="index.html">Geodessa</a></p>
+      <nav aria-label="Sections">
+        <a href="index.html#globe-section">Globe</a>
+        <a href="index.html#tour">Tour</a>
+        <a href="index.html#accuracy">Accuracy</a>
+        <a href="benchmarks.html" aria-current="page">Benchmarks</a>
+        <a href="index.html#start">Get started</a>
+        <a href="https://github.com/temperlang/geodessa">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-body">
+    <div class="wrap">
+      <h1>Benchmarks</h1>
+<!--BENCH_INTRO-->
+      <p>
+        <strong>The short version:</strong> Geodessa gives the same answers
+        everywhere, but it isn&#8217;t yet as fast as GeographicLib&#8217;s
+        own code where that exists, and timings on this machine are noisy.
+        Read ratios of nearby rows, not single figures.
+      </p>
+
+      <section id="results" aria-labelledby="results-title">
+        <h2 id="results-title">Results</h2>
+<!--BENCH_RESULTS-->
+        <ul class="chart-legend" aria-label="Legend">
+          <li style="--dot: var(--line-geodesic)">Geodessa</li>
+          <li style="--dot: var(--line-rhumb)">GeographicLib, in its own language</li>
+        </ul>
+        <p class="small-note">
+          Inverse problems per second, on a log scale. The dot is the
+          middle of the two runs&#8217; medians, the dark bar spans them,
+          and the faint bar spans every round.
+        </p>
+<div class="table-scroll" tabindex="0" aria-label="The chart, scrollable">
+<!--BENCH_CHART-->
+        </div>
+        <div class="table-scroll">
+<!--BENCH_TABLE-->
+        </div>
+      </section>
+
+      <section aria-labelledby="meaning-title">
+        <h2 id="meaning-title">What it means</h2>
+<!--BENCH_MEANING-->
+      </section>
+
+      <section aria-labelledby="caveats-title">
+        <h2 id="caveats-title">Caveats</h2>
+<!--BENCH_CAVEATS-->
+        <p class="small-note">
+          From <a href="https://github.com/temperlang/geodessa/blob/main/docs/benchmarks.md">docs/benchmarks.md</a>;
+          how it measures is in
+          <a href="https://github.com/temperlang/geodessa/blob/main/bench/README.md">bench/README.md</a>.
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>
+        Geodessa is open source, at
+        <a href="https://github.com/temperlang/geodessa">github.com/temperlang/geodessa</a>,
+        under Apache-2.0 or MIT. Made with
+        <a href="https://temperlang.dev/">Temper</a>.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+// A tour of Geodessa, from C#: `geo`, a small command that measures the
+// Earth.
+//
+// Given two points, as coordinate strings, it prints the geodesic between
+// them (the shortest path on the WGS84 ellipsoid), the rhumb line (one
+// heading all the way), and the great circle on a sphere of the same mean
+// radius, for comparison. Given `--area` and three or more points, it
+// prints the area and perimeter of the polygon they make, with geodesic
+// edges.
+//
+// The same program exists for each language Geodessa supports, and they all
+// print the same text for the same arguments. See demos/README.md for how
+// to run them.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Geodessa;
+using static Geodessa.GeodessaGlobal;
+
+const string usage = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+
+// Prints UTF-8, whatever the console's encoding.
+Console.OutputEncoding = new UTF8Encoding(false);
+var stderr = new System.IO.StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+
+// A number to so many decimals, the same in every culture.
+static string Fixed(double x, int digits) => x.ToString("F" + digits, CultureInfo.InvariantCulture);
+
+// A point as degrees, minutes, and seconds, to a tenth of a second.
+static string Dms(LatLon point) => $"{FormatLatitude(point.Lat, DmsSeconds, 1)} {FormatLongitude(point.Lon, DmsSeconds, 1)}";
+
+var area = args.Length > 0 && args[0] == "--area";
+var texts = area ? args.Skip(1).ToArray() : args;
+if (area ? texts.Length < 3 : texts.Length != 2)
+{
+    stderr.Write(usage);
+    return 2;
+}
+
+// snippet: parse
+// Coordinate strings in any common form: decimal degrees, degrees and
+// minutes, or degrees, minutes, and seconds, with hemisphere letters or
+// signs. A mistake says why and where, in code points.
+var points = new List<LatLon>();
+foreach (var text in texts)
+{
+    try
+    {
+        points.Add(ParseLatLon(text));
+    }
+    catch (InvalidCoordinate error)
+    {
+        stderr.Write($"geo: {error.Message}\n  {text}\n  {new string(' ', error.Position)}^\n");
+        return 2;
+    }
+}
+// end snippet
+
+var geod = Wgs84.Geodesic();
+if (area)
+{
+    // snippet: area
+    // A polygon's area and perimeter, its edges geodesics;
+    // counterclockwise is positive.
+    var polygon = geod.PolygonArea(points);
+    Console.Write($"area      {Fixed(polygon.Area / 1e6, 3)} km²\n");
+    Console.Write($"perimeter {Fixed(polygon.Perimeter / 1e3, 3)} km, {polygon.Count} points\n");
+    // end snippet
+    return 0;
+}
+
+// snippet: inverse
+// The geodesic, the rhumb line, and a sphere's great circle, from
+// one point to the other: distances in meters, azimuths in degrees
+// clockwise from north.
+var (start, end) = (points[0], points[1]);
+var line = geod.Inverse(start, end);
+var rhumb = Wgs84.Rhumb().Inverse(start, end);
+var sphere = new Sphere(Wgs84.MeanRadius).Distance(start, end);
+var difference = (sphere - line.S12) / line.S12 * 100;
+Console.Write($"from      {Dms(start)}\n");
+Console.Write($"to        {Dms(end)}\n");
+Console.Write($"geodesic  {Fixed(line.S12, 3)} m, azimuth {Fixed(line.Azi1, 5)}° to {Fixed(line.Azi2, 5)}°\n");
+Console.Write($"rhumb     {Fixed(rhumb.S12, 3)} m, azimuth {Fixed(rhumb.Azi12, 5)}°\n");
+Console.Write($"sphere    {Fixed(sphere, 3)} m, {(difference >= 0 ? "+" : "")}{Fixed(difference, 3)}%\n");
+// end snippet
+return 0;

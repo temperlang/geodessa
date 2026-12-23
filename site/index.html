@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Geodessa: distances on the real Earth, the same in every language</title>
+  <meta name="description" content="Geodesics on the Earth, the Moon, Mars, or any ellipsoid, accurate to nanometers by Karney's algorithms, identical in C++, C#, Java, JavaScript, Lua, Python, and Rust. Try it on a live globe in your browser.">
+  <link rel="stylesheet" href="style.css">
+  <!-- Geodessa and Temper's runtime, for the globe. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "geodessa": "./lib/geodessa/index.js",
+        "@temperlang/core": "./lib/temper-core/index.js"
+      }
+    }
+  </script>
+  <script type="module" src="app.js"></script>
+  <!-- Without script, every language's code shows, one after another, and the globe can't run. -->
+  <noscript><style>.lang-panel[hidden] { display: block !important; } .tabs, .globe-live { display: none !important; }</style></noscript>
+</head>
+<body>
+  <a class="skip" href="#globe-section">Skip to the globe</a>
+  <header class="top">
+    <div class="wrap bar">
+      <p class="brand"><a href="#">Geodessa</a></p>
+      <nav aria-label="Sections">
+        <a href="#globe-section">Globe</a>
+        <a href="#tour">Tour</a>
+        <a href="#accuracy">Accuracy</a>
+        <a href="benchmarks.html">Benchmarks</a>
+        <a href="#start">Get started</a>
+        <a href="https://github.com/temperlang/geodessa">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="opening" id="globe-section" aria-labelledby="title">
+    <div class="wrap">
+      <p class="slogan">
+        <strong>Muscle memory for AI.</strong>
+        <span>Solve it once in Temper, and every language remembers.</span>
+      </p>
+      <h1 id="title">Distances on the real Earth, the same in seven languages.</h1>
+      <p class="lead">
+        The Earth isn&#8217;t a sphere: formulas that treat it as one are off
+        by up to about 0.5%. Geodessa measures on the ellipsoid, by Charles
+        Karney&#8217;s algorithms, accurate to nanometers and always
+        converging, and gives the same answers in C++, C#, Java,
+        JavaScript, Lua, Python, and Rust. Try it: this globe runs
+        Geodessa&#8217;s JavaScript build, in your browser.
+      </p>
+        <div class="globe-layout">
+          <div class="globe-stage">
+            <canvas id="globe" tabindex="0" role="img"<!--COASTS--> aria-label="A globe showing the paths between the chosen points. Arrow keys turn it, plus and minus zoom. The numbers beside it say the same."></canvas>
+            <p class="globe-hint" id="globe-hint" aria-live="polite">Drag to turn the globe; click to place A, then B.</p>
+            <div class="globe-tools globe-live">
+              <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" id="zoom-out" aria-label="Zoom out">&#8722;</button>
+              <button type="button" id="face">Face the path</button>
+            </div>
+          </div>
+          <div class="globe-panel">
+            <fieldset class="segmented globe-live">
+              <legend>Body</legend>
+<!--BODIES-->
+            </fieldset>
+            <fieldset class="segmented globe-live">
+              <legend>Measure</legend>
+              <label><input type="radio" name="mode" value="points" checked> Two points</label>
+              <label><input type="radio" name="mode" value="area"> An area</label>
+            </fieldset>
+            <div id="mode-points">
+              <div class="coord-row">
+                <label for="from">A</label>
+                <input id="from" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" value="<!--FROM-->" aria-describedby="from-status">
+              </div>
+              <p class="status" id="from-status" aria-live="polite"></p>
+              <div class="coord-row">
+                <label for="to">B</label>
+                <input id="to" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" value="<!--TO-->" aria-describedby="to-status">
+              </div>
+              <p class="status" id="to-status" aria-live="polite"></p>
+              <ul class="chips globe-live" aria-label="Examples">
+<!--POINT_CHIPS-->
+              </ul>
+            </div>
+            <div id="mode-area" hidden>
+              <label for="vertices" class="pane-title">Corners, one per line</label>
+              <textarea id="vertices" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="vertices-status"><!--VERTICES--></textarea>
+              <p class="status" id="vertices-status" aria-live="polite"></p>
+              <ul class="chips globe-live" aria-label="Examples">
+<!--AREA_CHIPS-->
+                <li><button type="button" class="chip" id="clear">Clear</button></li>
+              </ul>
+            </div>
+            <ul class="legend" id="globe-legend" aria-live="polite"></ul>
+            <p class="output-label">What the tour&#8217;s <code>geo</code> prints for these</p>
+            <div id="globe-output" aria-live="polite">
+<!--OUTPUT-->
+            </div>
+            <ul class="extra" id="globe-extra"></ul>
+          </div>
+        </div>
+        <p class="small-note globe-note">
+          The geodesic is the shortest path on the ellipsoid, the rhumb
+          line keeps one compass heading, and the great circle is the path
+          a sphere formula assumes, on the sphere of the same mean radius.
+          The text is the tour&#8217;s output format, made here by the
+          same JavaScript the build runs in Node for every one of the
+          tour&#8217;s command lines, and checks against what all seven
+          languages print. Other bodies use their IAU 2015 shapes. Shapes
+          are drawn to
+          true scale: Earth&#8217;s flattening, 1 part in 298, is too small to
+          see; Saturn&#8217;s isn&#8217;t.<!--COAST_NOTE-->
+        </p>
+      </div>
+  </section>
+
+  <main>
+    <section id="tour" aria-labelledby="tour-title">
+      <div class="wrap">
+        <h2 id="tour-title">The same program, in every language</h2>
+        <p>
+          The tour is one small command, <code>geo</code>, written in each
+          language with Geodessa. CI runs every version on the same command
+          lines, and fails unless each prints exactly the same text, to the
+          millimeter and the hundred-thousandth of a degree.
+        </p>
+        <div class="hero-grid">
+          <div class="hero-code">
+            <p class="label">Two points: the geodesic, the rhumb line, and a sphere</p>
+<!--INVERSE_CODE-->
+          </div>
+          <div class="hero-out">
+            <p class="label">What every one of them prints</p>
+<!--INVERSE_RUN-->
+          </div>
+        </div>
+        <h3>Coordinate strings, read carefully</h3>
+        <p>
+          Decimal degrees, degrees and minutes, or degrees, minutes, and
+          seconds, with hemisphere letters or signs, by GeographicLib&#8217;s
+          rules. Latitude comes first unless letters say otherwise, and a
+          string that isn&#8217;t a coordinate says why and where:
+        </p>
+        <div class="hero-grid">
+          <div class="hero-code">
+<!--PARSE_CODE-->
+          </div>
+          <div class="hero-out">
+<!--PARSE_RUN-->
+          </div>
+        </div>
+        <h3>Areas of any size</h3>
+        <p>
+          A polygon&#8217;s area and perimeter on the ellipsoid, its edges
+          geodesics: small or continent-sized, around a pole or across the
+          antimeridian.
+        </p>
+        <div class="hero-grid">
+          <div class="hero-code">
+<!--AREA_CODE-->
+          </div>
+          <div class="hero-out">
+<!--AREA_RUN-->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="accuracy" aria-labelledby="accuracy-title">
+      <div class="wrap">
+        <h2 id="accuracy-title">Accurate to nanometers, checked everywhere</h2>
+        <p>
+          On a 1,000-geodesic sample of Karney&#8217;s published test set (all
+          nine of its groups, nearly antipodal and near-pole lines among
+          them), every language gives the same largest errors:
+        </p>
+        <div class="table-scroll">
+<!--ACCURACY-->
+        </div>
+        <ul class="reasons">
+          <li>
+            <strong>Always converges.</strong>
+            Vincenty&#8217;s method, common in other libraries, fails for
+            nearly antipodal points such as Wellington and Salamanca;
+            Karney&#8217;s doesn&#8217;t.
+          </li>
+          <li>
+            <strong>Any ellipsoid.</strong>
+            WGS84, GRS80, the IAU&#8217;s bodies, or any radius and
+            flattening, oblate or prolate. The series are of sixth order in
+            the flattening: nanometers on Mars, about 1 cm on Saturn.
+          </li>
+          <li>
+            <strong>More than distances.</strong>
+            Rhumb lines, polygon areas, coordinate strings, ECEF and local
+            frames, geohashes, and Web Mercator tiles, each checked against
+            an independent source.
+          </li>
+        </ul>
+        <p class="small-note">
+          The <a href="https://github.com/temperlang/geodessa#accuracy">README</a>
+          has every test source and its caveats, and the
+          <a href="https://github.com/temperlang/geodessa/blob/main/docs/plan.md">plan</a>
+          what&#8217;s next. Speed is on the <a href="benchmarks.html">benchmarks</a> page:
+          Geodessa is correct everywhere, but not yet as fast as
+          GeographicLib&#8217;s own code.
+        </p>
+      </div>
+    </section>
+
+    <section id="start" aria-labelledby="start-title">
+      <div class="wrap">
+        <h2 id="start-title">Get started</h2>
+        <p>
+          <strong>Geodessa isn&#8217;t released yet.</strong> There are no
+          packages to install, and it&#8217;s built with Temper&#8217;s new
+          compiler, which isn&#8217;t released either. For now, build the
+          compiler from source at the commit Geodessa&#8217;s CI pins (see
+          <a href="https://github.com/temperlang/geodessa/blob/main/.github/workflows/test.yml">test.yml</a>),
+          then build Geodessa for your language and depend on it by path,
+          as each tour does:
+        </p>
+<!--START-->
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>
+        Geodessa is open source, at
+        <a href="https://github.com/temperlang/geodessa">github.com/temperlang/geodessa</a>,
+        under <a href="https://github.com/temperlang/geodessa/blob/main/LICENSE-APACHE">Apache-2.0</a>
+        or <a href="https://github.com/temperlang/geodessa/blob/main/LICENSE-MIT">MIT</a>.
+        It ports GeographicLib&#8217;s algorithms (MIT) and tests against
+        Karney&#8217;s test set (CC0); see
+        <a href="https://github.com/temperlang/geodessa/blob/main/NOTICE">NOTICE</a>.<!--DATA_CREDIT-->
+      </p>
+      <p class="small-note">
+        Beta, as every Temper library is until Temper&#8217;s translations
+        reach 1.0, so the API may change. No ads, no tracking, no
+        requests to anyone else. Made with
+        <a href="https://temperlang.dev/">Temper</a>.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

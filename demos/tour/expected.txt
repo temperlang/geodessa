@@ -1,0 +1,61 @@
+$ geo '40.6 -73.8' '49.01666667 2.55'
+from      40°36′00.0″N 073°48′00.0″W
+to        49°01′00.0″N 002°33′00.0″E
+geodesic  5853226.256 m, azimuth 53.47022° to 111.59367°
+rhumb     6095917.163 m, azimuth 81.17395°
+sphere    5837565.089 m, -0.268%
+(exit status 0)
+
+$ geo '41°19′S 174°49′E' '40°58′N 5°30′W'
+from      41°19′00.0″S 174°49′00.0″E
+to        40°58′00.0″N 005°30′00.0″W
+geodesic  19960543.857 m, azimuth 160.39138° to 19.50043°
+rhumb     20361404.605 m, azimuth 63.41382°
+sphere    19968020.825 m, +0.037%
+(exit status 0)
+
+$ geo 'N40 26.767 W79 58.933' '51.4778N 0.0015W'
+from      40°26′46.0″N 079°58′56.0″W
+to        51°28′40.1″N 000°00′05.4″W
+geodesic  6003138.095 m, azimuth 49.45625° to 111.88530°
+rhumb     6290158.680 m, azimuth 78.75903°
+sphere    5987005.869 m, -0.269%
+(exit status 0)
+
+$ geo '0 0' '0 90'
+from      00°00′00.0″N 000°00′00.0″E
+to        00°00′00.0″N 090°00′00.0″E
+geodesic  10018754.171 m, azimuth 90.00000° to 90.00000°
+rhumb     10018754.171 m, azimuth 90.00000°
+sphere    10007557.176 m, -0.112%
+(exit status 0)
+
+$ geo --area '25.774 -80.19' '18.466 -66.118' '32.321 -64.757'
+area      1145280.541 km²
+perimeter 4868.059 km, 3 points
+(exit status 0)
+
+$ geo --area '89 0' '89 90' '89 180' '89 270'
+area      24952.306 km²
+perimeter 631.820 km, 4 points
+(exit status 0)
+
+$ geo '40.6 -73.8' '49.0 N 2.55 Q'
+(standard error)
+geo: unexpected character at 12
+  49.0 N 2.55 Q
+              ^
+(exit status 2)
+
+$ geo '95 10' '0 0'
+(standard error)
+geo: latitude must be in [-90, 90]
+  95 10
+  ^
+(exit status 2)
+
+$ geo '40.6 -73.8'
+(standard error)
+usage: geo FROM TO | geo --area POINT POINT POINT...
+(exit status 2)
+

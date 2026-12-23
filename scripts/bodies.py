@@ -79,7 +79,7 @@ def integrate(fn, lo: float, hi: float, panels: int = 64) -> float:
     h = (hi - lo) / panels
     for p in range(panels):
         mid = lo + (p + 0.5) * h
-        total += sum(w * fn(mid + 0.5 * h * x) for x, w in NODES) * 0.5 * h
+        total += math.fsum(w * fn(mid + 0.5 * h * x) for x, w in NODES) * 0.5 * h
     return total
 
 

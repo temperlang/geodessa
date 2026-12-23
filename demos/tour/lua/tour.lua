@@ -1,0 +1,81 @@
+-- A tour of Geodessa, from Lua: `geo`, a small command that measures the
+-- Earth.
+--
+-- Given two points, as coordinate strings, it prints the geodesic between
+-- them (the shortest path on the WGS84 ellipsoid), the rhumb line (one
+-- heading all the way), and the great circle on a sphere of the same mean
+-- radius, for comparison. Given `--area` and three or more points, it
+-- prints the area and perimeter of the polygon they make, with geodesic
+-- edges.
+--
+-- The same program exists for each language Geodessa supports, and they
+-- all print the same text for the same arguments. See demos/README.md for
+-- how to run them.
+
+local geodessa = require("geodessa")
+local temper = require("temper-core")
+local wgs84, dmsSeconds = geodessa.wgs84, geodessa.dmsSeconds
+
+local usage = "usage: geo FROM TO | geo --area POINT POINT POINT...\n"
+
+-- A point as degrees, minutes, and seconds, to a tenth of a second.
+local function dms(point)
+  return geodessa.formatLatitude(point.lat, dmsSeconds, 1) .. " " .. geodessa.formatLongitude(point.lon, dmsSeconds, 1)
+end
+
+local args = { ... }
+local area = args[1] == "--area"
+local texts = {}
+for i = area and 2 or 1, #args do
+  texts[#texts + 1] = args[i]
+end
+if (area and #texts < 3) or (not area and #texts ~= 2) then
+  io.stderr:write(usage)
+  os.exit(2)
+end
+
+-- snippet: parse
+-- Coordinate strings in any common form: decimal degrees, degrees and
+-- minutes, or degrees, minutes, and seconds, with hemisphere letters or
+-- signs. A mistake says why and where, in code points. Temper's errors
+-- are thrown as values, which pcall gives back.
+local points = {}
+for _, text in ipairs(texts) do
+  local ok, result = pcall(geodessa.parseLatLon, text)
+  if ok then
+    points[#points + 1] = result
+  elseif temper.instance_of(result, geodessa.InvalidCoordinate) then
+    io.stderr:write("geo: ", result.message, "\n  ", text, "\n  ", (" "):rep(result.position), "^\n")
+    os.exit(2)
+  else
+    error(result, 0)
+  end
+end
+-- end snippet
+
+local geod = wgs84:geodesic()
+if area then
+  -- snippet: area
+  -- A polygon's area and perimeter, its edges geodesics;
+  -- counterclockwise is positive.
+  local polygon = geod:polygonArea(points)
+  print(("area      %.3f km²"):format(polygon.area / 1e6))
+  print(("perimeter %.3f km, %d points"):format(polygon.perimeter / 1e3, polygon.count))
+  -- end snippet
+  os.exit(0)
+end
+
+-- snippet: inverse
+-- The geodesic, the rhumb line, and a sphere's great circle, from
+-- one point to the other: distances in meters, azimuths in degrees
+-- clockwise from north.
+local start, finish = points[1], points[2]
+local line = geod:inverse(start, finish)
+local rhumb = wgs84:rhumb():inverse(start, finish)
+local sphere = geodessa.Sphere(wgs84.meanRadius):distance(start, finish)
+print("from      " .. dms(start))
+print("to        " .. dms(finish))
+print(("geodesic  %.3f m, azimuth %.5f° to %.5f°"):format(line.s12, line.azi1, line.azi2))
+print(("rhumb     %.3f m, azimuth %.5f°"):format(rhumb.s12, rhumb.azi12))
+print(("sphere    %.3f m, %+.3f%%"):format(sphere, (sphere - line.s12) / line.s12 * 100))
+-- end snippet

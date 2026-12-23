@@ -81,11 +81,12 @@ Left to do:
   package, geographiclib-dms, MIT, would need approval to fetch).
 - **Geohash:** Redis's 52-bit integer form, covering a box with cells,
   and cross-checks against more implementations.
-- **Site:** the two-click map (haversine versus Karney, the Vincenty
-  failure pair, geodesic versus rhumb versus straight), a DMS
-  playground, geohash cells. And tours in each language, benchmarks
-  against each language's usual libraries, as the other showcase
-  libraries have.
+- **Site:** built: a live globe (geodesic, rhumb line, and sphere
+  between two points, or a polygon's area, on Earth, the Moon, Mars, or
+  Saturn, with Natural Earth's coastlines), the tour in every language,
+  and the benchmarks. Still to come: geohash cells drawn on the globe,
+  more of the DMS formats live, and benchmarks against more of each
+  language's usual libraries.
 - **Exact geodesics for large flattening:** the sixth-order series
   are round-off accurate for |f| up to about 1/50, but lose accuracy
   beyond (about 0.6 mm on Jupiter and 1 cm on Saturn in the tests).
