@@ -8,10 +8,17 @@ src/math.temper.md and src/geodesic.temper.md are a port of the geodesic
 code of GeographicLib (https://geographiclib.sourceforge.io/), as
 published in its Python package, geographiclib 2.1: geomath.py,
 geodesic.py, and geodesicline.py, including their series coefficients.
-src/frames.temper.md's conversion from ECEF to geodetic coordinates
-follows GeographicLib's Geocentric class. The hand-written cases in
-src/geodesic-tests.temper.md (the twenty test geodesics and the
-GeodSolve cases) are from its test_geodesic.py.
+src/polygon.temper.md is a port of its polygonarea.py and
+accumulator.py. src/frames.temper.md's conversion from ECEF to geodetic
+coordinates follows GeographicLib's Geocentric class. In
+src/rhumb.temper.md, the conformal latitude functions (taupf and tauf)
+follow GeographicLib's Math class, Carlson's integrals in
+src/math.temper.md its EllipticFunction class, and the rhumb problems'
+conventions its Rhumb class. src/dms.temper.md follows the rules of its
+DMS class. The hand-written cases in src/geodesic-tests.temper.md (the
+twenty test geodesics and the GeodSolve cases) and in
+src/polygon.temper.md (the Planimeter cases) are from its
+test_geodesic.py.
 
 Copyright (c) 2012-2025, Charles Karney. Licensed under the MIT
 License:
@@ -45,3 +52,12 @@ of GeodTest.dat from Charles F. F. Karney, "Test set for geodesics"
 (Zenodo, 2010, doi:10.5281/zenodo.32156), unchanged;
 src/geodtest-cases.temper.md is generated from it. The test set is
 dedicated to the public domain under CC0 1.0.
+
+==============================================================================
+Published examples
+==============================================================================
+
+src/geohash.temper.md checks geohashes given as examples in
+Wikipedia's "Geohash" article and in Redis's GEOHASH documentation, and
+src/tiles.temper.md the quadkey example of Microsoft's "Bing Maps
+Tile System" article. Only those values are used.

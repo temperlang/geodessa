@@ -166,9 +166,10 @@ jobs:
           "$LUA" -v
           temper test -b lua
 
-  # src/geodtest-cases.temper.md and src/bodies-cases.temper.md are
-  # generated, from tests/geodtest/GeodTest-sample.dat and by numerical
-  # integration; regenerating them must change nothing.
+  # src/*-cases.temper.md are generated, from
+  # tests/geodtest/GeodTest-sample.dat, by numerical integration, and by
+  # an independent geohash implementation; regenerating them must change
+  # nothing.
   generated:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -181,6 +182,8 @@ jobs:
         run: |
           uv run --python 3.11 scripts/geodtest.py
           uv run --python 3.11 scripts/bodies.py
+          uv run --python 3.11 scripts/rhumb.py
+          uv run --python 3.11 scripts/geohash.py
           git status --porcelain --untracked-files=all
           git diff --exit-code
           test -z "$(git status --porcelain --untracked-files=all)"

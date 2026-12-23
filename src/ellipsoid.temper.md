@@ -65,6 +65,9 @@ An ellipsoid that can't be: a radius that isn't finite and positive.
       /** Geodesics on this ellipsoid. */
       public geodesic(): Geodesic { new Geodesic(this) }
 
+      /** Rhumb lines on this ellipsoid. */
+      public rhumb(): Rhumb { new Rhumb(this) }
+
       /** The ellipsoid with equatorial radius `a` and flattening `f`. */
       public static fromFlattening(a: Float64, f: Float64): Ellipsoid throws GeodessaError {
         try new Ellipsoid(a, f, a * (1.0 - f))

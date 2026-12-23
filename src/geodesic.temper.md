@@ -851,6 +851,24 @@ both ends included, as they were given (with longitudes reduced).
         points.toList()
       }
 
+A polygon (or, with `polyline`, a line of several segments) on this
+ellipsoid, to build up point by point; see [polygons](polygon.temper.md).
+
+      public polygon(): PolygonArea { new PolygonArea(this, false) }
+      public polyline(): PolygonArea { new PolygonArea(this, true) }
+
+The perimeter and area of the polygon through `points`, in order: the
+area is positive counterclockwise.
+
+      public polygonArea(points: Listed<LatLon>): PolygonResult {
+        let p = polygon();
+        for (var i = 0; i < points.length; i += 1) {
+          let q = points[i];
+          p.addPoint(q.latitude, q.longitude);
+        }
+        p.compute()
+      }
+
       // Internal pieces, for lines.
       public get semiMinor(): Float64 { b }
       public get f1value(): Float64 { f1 }
@@ -985,14 +1003,19 @@ inverse problem found it; `distance` and `arc` are point 3's.
 
 The point at distance `s12` along the line.
 
-      public position(s12: Float64): GeodesicResult { genPosition(false, s12) }
+      public position(s12: Float64): GeodesicResult { genPosition(false, s12, false) }
+
+The same, but with `lon2` unrolled: `lon1` plus how far east the line
+went, so a line once around the Earth ends 360° on, as polygons need.
+
+      public unrolledPosition(s12: Float64): GeodesicResult { genPosition(false, s12, true) }
 
 The point at arc length `a12` degrees along the line, on the auxiliary
 sphere.
 
-      public arcPosition(a12: Float64): GeodesicResult { genPosition(true, a12) }
+      public arcPosition(a12: Float64): GeodesicResult { genPosition(true, a12, false) }
 
-      private genPosition(arcmode: Boolean, s12a12: Float64): GeodesicResult {
+      private genPosition(arcmode: Boolean, s12a12: Float64, unroll: Boolean): GeodesicResult {
         var b12 = 0.0;
         var ab1 = 0.0;
         var sig12 = 0.0;
@@ -1040,10 +1063,15 @@ sphere.
         let s12 = if (arcmode) { b * ((1.0 + a1m1) * sig12 + ab1) } else { s12a12 };
         let somg2 = salp0 * ssig2;
         let comg2 = csig2;
-        let omg12 = (somg2 * comg1 - comg2 * somg1).atan2(comg2 * comg1 + somg2 * somg1);
+        let omg12 = if (unroll) {
+          let e = copySign(1.0, salp0);
+          e * (sig12 - (ssig2.atan2(csig2) - ssig1.atan2(csig1)) + ((e * somg2).atan2(comg2) - (e * somg1).atan2(comg1)))
+        } else {
+          (somg2 * comg1 - comg2 * somg1).atan2(comg2 * comg1 + somg2 * somg1)
+        };
         let lam12 = omg12 + a3c * (sig12 + (sinCosSeries(true, ssig2, csig2, c3a) - b31));
         let lon12 = toDegrees(lam12);
-        let lon2 = angNormalize(angNormalize(lon1) + angNormalize(lon12));
+        let lon2 = if (unroll) { lon1 + lon12 } else { angNormalize(angNormalize(lon1) + angNormalize(lon12)) };
         let lat2 = atan2d(sbet2, f1 * cbet2);
         let azi2 = atan2d(salp2, calp2);
         let b22 = sinCosSeries(true, ssig2, csig2, c2a);

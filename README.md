@@ -8,14 +8,14 @@ method fails. It's pure Temper, so C++, C#, Java, JavaScript, Lua,
 Python, and Rust get the same results, checked on each against
 Karney's own test set.
 
-**Status: early, part of phase 1 of [the plan](docs/plan.md).** What
-works now: ellipsoids (WGS84, GRS80, other bodies, or any `a` and `f`,
-oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER frames,
-the classic sphere formulas, and Karney's inverse and direct geodesics
-with waypoints, reduced length, and area under a geodesic. Polygon
-areas, rhumb lines, coordinate strings, geohashes, and map tiles come
-next. Geodessa stays beta until Temper's translations reach 1.0, and
-the API will change.
+**Status: early; phase 1 of [the plan](docs/plan.md) is nearly done.**
+What works now: ellipsoids (WGS84, GRS80, other bodies, or any `a`
+and `f`, oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER
+frames, the classic sphere formulas, Karney's inverse and direct
+geodesics with waypoints, reduced length, and area under a geodesic,
+geodesic polygon areas and perimeters, rhumb lines, coordinate strings
+(DMS and friends), geohashes, and Web Mercator tiles. Geodessa stays
+beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
 
@@ -48,9 +48,30 @@ frame.toAer(18.7, 226.3, 1000.0);
 
 // The sphere formulas, for comparison: up to about 0.5% off.
 sphereEarth.distance(40.6, -73.8, 49.01666667, 2.55);
+
+// A polygon's area, any size, poles and antimeridian included:
+// counterclockwise is positive.
+geod.polygonArea([new LatLon(89.0, 0.0), new LatLon(89.0, 90.0),
+  new LatLon(89.0, 180.0), new LatLon(89.0, 270.0)]).area;
+// 24952305678.… m²
+
+// The constant-heading (rhumb) line instead: longer, one azimuth.
+let rh = wgs84.rhumb().inverse(40.6, -73.8, 49.01666667, 2.55);
+rh.azi12;  // 81.17394…°
+rh.s12;    // 6095917.16… m
+
+// Coordinate strings, both ways; hemispheres decide the order.
+formatLatitude(40.446195, dmsSeconds, 1);   // "40°26′46.3″N"
+parseLatLon("N40 26.767 W79 58.933");       // 40.44611…, -79.98221…
+
+// Geohashes and map tiles.
+geohashEncode(57.64911, 10.40744, 11);       // "u4pruydqqvj"
+latLonToTile(51.5074, -0.1278, 15).quadkey(); // "031313131130100"
 ```
 
 Latitude always comes first, in degrees, and lengths are in meters.
+Parsing and other bad input throw a `GeodessaError` with a message (and,
+for coordinate strings, the position of the problem).
 `Ellipsoid.fromFlattening(a, f)`, `Ellipsoid.fromAxes(a, b)`, and
 `Ellipsoid.sphere(r)` make other ellipsoids, or throw an
 `InvalidEllipsoid` (a `GeodessaError`) for a radius that isn't finite
@@ -83,6 +104,15 @@ flattening, so on Jupiter (f ≈ 1/15) the error is about 0.6 mm and on
 Saturn (f ≈ 1/10) about 1 cm; an exact method for large flattening is
 in the plan.
 
+Polygons pass all of GeographicLib's Planimeter cases. Rhumb lines,
+computed with elliptic integrals rather than series, are exact for any
+flattening: against rhumb lines found by numerical integration on
+WGS84, Saturn, an ellipsoid with f = 1/2, and prolate ones to f = -1,
+the largest errors are 11 nm in length, 9 nm in azimuth (times
+the length), and 12 nm in the direct problem's end point, scaled to
+the Earth's size. Geohashes and tiles are exact integers and dyadic
+bounds, the same on every backend.
+
 Geodetic to ECEF and back round-trips to 10⁻¹² degrees and 10 nm in
 height, from below the surface to beyond geostationary orbit, on the
 Earth, Mars, the Moon, Jupiter, and a prolate ellipsoid.
@@ -108,6 +138,16 @@ where the report gives spheres. See
   flattened ellipsoids, poles, the equator, NaN, tiny lines).
 - **Other bodies**, by numerical integration in `scripts/bodies.py`,
   which agrees with Karney's test set to 17 nm on WGS84.
+- **GeographicLib's Planimeter cases** (MIT) for polygons: around and
+  across the poles, at the antimeridian, circling a pole several times,
+  reversed and unsigned areas, tentative points and edges.
+- **Rhumb lines** by numerical integration in `scripts/rhumb.py`, on
+  five ellipsoids, and lines through the poles.
+- **Geohashes** from an independent Python implementation in
+  `scripts/geohash.py` (bounds and neighbors too), with Wikipedia's and
+  Redis's published examples.
+- **Tiles** from the OpenStreetMap wiki's formula and Microsoft's
+  quadkey example; coordinate strings by GeographicLib's DMS rules.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
@@ -129,12 +169,22 @@ doi:10.5281/zenodo.32156):
 
     uv run scripts/geodtest.py [sample GeodTest.dat]
     uv run scripts/bodies.py
+    uv run scripts/rhumb.py
+    uv run scripts/geohash.py
+
+The repo's uv project (`pyproject.toml`) holds the scripts'
+development dependencies: GeographicLib's Python package, only as a
+reference to compare against, never a dependency of the library.
 
 Source files in `src/` are literate Markdown: `math.temper.md` has the
 math helpers, `ellipsoid.temper.md` the ellipsoids, `frames.temper.md`
-ECEF and the local frames, `sphere.temper.md` the sphere formulas, and
-`geodesic.temper.md` Karney's geodesics. The `*-tests.temper.md` files
-and `geodtest.temper.md` are tests; `*-cases.temper.md` are generated.
+ECEF and the local frames, `sphere.temper.md` the sphere formulas,
+`geodesic.temper.md` Karney's geodesics, `polygon.temper.md` polygons,
+`rhumb.temper.md` rhumb lines, `dms.temper.md` coordinate strings,
+`geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
+tiles; the newer modules keep their tests at the end of the same
+file. The `*-tests.temper.md` files and `geodtest.temper.md` are tests;
+`*-cases.temper.md` are generated.
 
 CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
 backend, and on Lua 5.1 and LuaJIT, with Temper's compiler built from

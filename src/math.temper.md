@@ -102,6 +102,86 @@ host's `log1p` is (Lua has none, and Temper's fallback loses digits).
       copySign(r, x)
     }
 
+The inverse hyperbolic sine, accurate for small `x` and without
+overflow for large.
+
+    export let asinh(x: Float64): Float64 {
+      if (!isFinite(x)) { return x; }
+      let y = x.abs();
+      copySign(log1pKahan(y * (1.0 + y / (hypot(1.0, y) + 1.0))), x)
+    }
+
+## Elliptic integrals
+
+Carlson's symmetric integrals R_F and R_D, by his duplication method
+(B. C. Carlson, *Numerical computation of real or complex elliptic
+integrals*, Numerical Algorithms 10, 1995), as GeographicLib's
+`EllipticFunction` computes them: accurate to about an ulp for
+nonnegative arguments, at most one of them zero (and `z` positive for
+R_D), and NaN for NaN. They give the meridian distance exactly, for
+any flattening.
+
+    let tolRf = (3.0 * epsilon * 0.01).sqrt().sqrt().sqrt();
+    let tolRd = (0.2 * epsilon * 0.01).sqrt().sqrt().sqrt();
+
+    export let carlsonRf(x: Float64, y: Float64, z: Float64): Float64 {
+      if (isNan(x) || isNan(y) || isNan(z)) { return NaN; }
+      let a0 = (x + y + z) / 3.0;
+      var an = a0;
+      let q = (a0 - x).abs().max((a0 - y).abs()).max((a0 - z).abs()) / tolRf;
+      var x0 = x;
+      var y0 = y;
+      var z0 = z;
+      var mul = 1.0;
+      while (q >= mul * an.abs()) {
+        let lam = x0.sqrt() * y0.sqrt() + y0.sqrt() * z0.sqrt() + z0.sqrt() * x0.sqrt();
+        an = (an + lam) / 4.0;
+        x0 = (x0 + lam) / 4.0;
+        y0 = (y0 + lam) / 4.0;
+        z0 = (z0 + lam) / 4.0;
+        mul *= 4.0;
+      }
+      let xx = (a0 - x) / (mul * an);
+      let yy = (a0 - y) / (mul * an);
+      let zz = -(xx + yy);
+      let e2 = xx * yy - zz * zz;
+      let e3 = xx * yy * zz;
+      (e3 * (6930.0 * e3 + e2 * (15015.0 * e2 - 16380.0) + 17160.0) +
+        e2 * ((10010.0 - 5775.0 * e2) * e2 - 24024.0) + 240240.0) / (240240.0 * an.sqrt())
+    }
+
+    export let carlsonRd(x: Float64, y: Float64, z: Float64): Float64 {
+      if (isNan(x) || isNan(y) || isNan(z)) { return NaN; }
+      let a0 = (x + y + 3.0 * z) / 5.0;
+      var an = a0;
+      let q = (a0 - x).abs().max((a0 - y).abs()).max((a0 - z).abs()) / tolRd;
+      var x0 = x;
+      var y0 = y;
+      var z0 = z;
+      var mul = 1.0;
+      var s = 0.0;
+      while (q >= mul * an.abs()) {
+        let lam = x0.sqrt() * y0.sqrt() + y0.sqrt() * z0.sqrt() + z0.sqrt() * x0.sqrt();
+        s += 1.0 / (mul * z0.sqrt() * (z0 + lam));
+        an = (an + lam) / 4.0;
+        x0 = (x0 + lam) / 4.0;
+        y0 = (y0 + lam) / 4.0;
+        z0 = (z0 + lam) / 4.0;
+        mul *= 4.0;
+      }
+      let xx = (a0 - x) / (mul * an);
+      let yy = (a0 - y) / (mul * an);
+      let zz = -(xx + yy) / 3.0;
+      let e2 = xx * yy - 6.0 * zz * zz;
+      let e3 = (3.0 * xx * yy - 8.0 * zz * zz) * zz;
+      let e4 = 3.0 * (xx * yy - zz * zz) * zz * zz;
+      let e5 = xx * yy * zz * zz * zz;
+      ((471240.0 - 540540.0 * e2) * e5 + (612612.0 * e2 - 540540.0 * e3 - 556920.0) * e4 +
+        e3 * (306306.0 * e3 + e2 * (675675.0 * e2 - 706860.0) + 680680.0) +
+        e2 * ((417690.0 - 255255.0 * e2) * e2 - 875160.0) + 4084080.0) /
+        (4084080.0 * mul * an * an.sqrt()) + 3.0 * s
+    }
+
 ## Sums
 
 `u + v` as the rounded sum `s` and its rounding error `c`, exactly:
@@ -127,6 +207,17 @@ host's `log1p` is (Lua has none, and Temper's fallback loses digits).
         y = y * x + p[o + i];
       }
       y
+    }
+
+The remainder of `x` by `y`, in [-|y|/2, |y|/2], exactly: Temper's
+`%` is exact (as C's `fmod`), and so is the one step into range.
+Unlike IEEE's `remainder`, a tie keeps the sign of `x`.
+
+    export let remainder(x: Float64, y: Float64): Float64 {
+      if (!isFinite(x)) { return NaN; }
+      let r = x % y;
+      let h = y.abs() / 2.0;
+      if (r > h) { r - y.abs() } else if (r < -h) { r + y.abs() } else { r }
     }
 
 ## Angles in degrees

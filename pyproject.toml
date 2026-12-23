@@ -1,0 +1,14 @@
+# Geodessa's scripts, which generate test cases; not the library, which
+# is Temper. GeographicLib's Python package is a reference oracle for
+# expected values only.
+[project]
+name = "geodessa-scripts"
+version = "0"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["geographiclib"]
+
+[tool.uv]
+package = false

@@ -2,7 +2,7 @@
 
 Geodessa is geospatial math and formats in pure Temper: one source,
 the same results in C++, C#, Java, JavaScript, Lua, Python, and Rust.
-Part of phase 1 is built (see [Status](#status)); the rest is a plan,
+Most of phase 1 is built (see [Status](#status)); the rest is a plan,
 and open to change.
 
 ## Why
@@ -50,26 +50,35 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   reduced length, geodesic scales, and area under a geodesic, with a
   1,000-geodesic sample of Karney's test set and GeographicLib's own
   regression cases, plus reference geodesics on other bodies.
+- Polygons (`polygon.temper.md`): GeographicLib's `PolygonArea`, point
+  by point or edge by edge, tentative points and edges, reversed and
+  unsigned areas, polylines; all of its Planimeter cases.
+- Rhumb lines (`rhumb.temper.md`): inverse, direct, lines, waypoints,
+  exact for any flattening (Carlson's elliptic integrals for the
+  meridian distance, quadrature of the parallel's radius for nearly
+  east-west lines), GeographicLib's pole conventions; checked against
+  numerical integration on five ellipsoids, f = -1 to 1/2.
+- Coordinate strings (`dms.temper.md`): GeographicLib's DMS formatting
+  (correct rounding, carries, zero fill, hemispheres; Unicode, ASCII,
+  and colon styles) and parsing (marks and their Unicode lookalikes,
+  colons, spaces, signs, hemispheres, error positions), and lat/lon
+  pairs whose order is named by the function or the letters.
+- Geohash (`geohash.temper.md`): encode, decode to bounds, neighbors,
+  exact on every backend; vectors from an independent implementation.
+- Web Mercator (`tiles.temper.md`): tiles, pixels, bounds, quadkeys,
+  parents and children, EPSG:3857 meters, with the latitude clamp.
 
 ## Phase 1: geodesics and points
 
 Left to do:
 
-- **Polygon area and perimeter** on the ellipsoid (GeographicLib's
-  `PolygonArea`), any size, poles included, from the area under each
-  edge already computed; and GeographicLib's Planimeter cases.
-- **Rhumb lines:** distance, azimuth, destination (GeographicLib's
-  `Rhumb`), from the isometric latitude and the meridian distance, with
-  divided differences for nearly east-west lines.
-- **Coordinate strings:** parse and format degrees, DMS, and degrees
-  and decimal minutes, with hemisphere letters, ISO 6709, and error
-  positions; formatting that carries (59.99996″ never prints as
-  60.0″); refuse ambiguous order.
-- **Geohash:** encode, decode, neighbors, bounding box, Redis's 52-bit
-  integer form; a reference table cross-checked against several
-  implementations.
-- **Web Mercator tiles:** lat/lon to tile and pixel, tile bounds, Bing
-  quadkeys.
+- **Rhumb areas and rhumb polygons** (GeographicLib's `S12` for rhumb
+  lines, and `PolygonArea` over rhumb edges).
+- **Coordinate strings:** ISO 6709 (`+40.446-079.982/`), and checking
+  the DMS rules against GeographicLib's own DMS tests (its JavaScript
+  package, geographiclib-dms, MIT, would need approval to fetch).
+- **Geohash:** Redis's 52-bit integer form, covering a box with cells,
+  and cross-checks against more implementations.
 - **Site:** the two-click map (haversine versus Karney, the Vincenty
   failure pair, geodesic versus rhumb versus straight), a DMS
   playground, geohash cells. And tours in each language, benchmarks
@@ -82,7 +91,12 @@ Left to do:
   that; or more series terms.
 - **Speed:** the port computes every output every time; a mask of
   wanted outputs, as GeographicLib has, and fixed-size coefficient
-  storage instead of list builders, would cut work. Measure first.
+  storage instead of list builders, would cut work. A first rough
+  measure (2026-12-23, through `temper test`, so test builds): Python
+  about 2,000 inverse problems a second against geographiclib's
+  5,000 to 10,000 (Temper's Python calls a helper for each float
+  division and comparison), Lua about 3,000, JavaScript 50,000, Java
+  100,000. Proper benchmarks come with the site.
 
 ## Later phases
 
