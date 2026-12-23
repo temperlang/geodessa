@@ -4,8 +4,8 @@
 // against the tour's transcript in every language.
 //
 // `geo` is the tour's program, line for line: the page shows its lines
-// beside the globe, for whichever body is chosen, and the build runs it on
-// the tour's command lines, on WGS84 as the tour does.
+// beside the globe, and the build runs it on the tour's command lines, on
+// WGS84 as the tour does. The measurements take any ellipsoid.
 
 /**
  * Geodessa's JavaScript build, as the page's import map loads it.
@@ -22,20 +22,6 @@
  */
 
 export const USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
-
-/**
- * The bodies the globe offers, from Geodessa's own constants.
- *
- * @param {Geodessa} g
- */
-export function bodies(g) {
-  return [
-    { id: "earth", name: "Earth", detail: "WGS84", ellipsoid: g.wgs84 },
-    { id: "moon", name: "Moon", detail: "IAU 2015, a sphere", ellipsoid: g.iauMoon },
-    { id: "mars", name: "Mars", detail: "IAU 2015", ellipsoid: g.iauMars },
-    { id: "saturn", name: "Saturn", detail: "IAU 2015, f ≈ 1/10", ellipsoid: g.iauSaturn },
-  ];
-}
 
 /**
  * A number to so many decimals, as each tour formats it.

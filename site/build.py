@@ -28,8 +28,7 @@ or takes it from what CI checks:
 - The accuracy table is the README's, and the benchmarks page is
   `docs/benchmarks.md`'s table and notes.
 - Coastlines are Natural Earth's (public domain), packed into
-  `site/data/coastline-110m.json` by `scripts/coastlines.py`, and drawn
-  on the Earth only.
+  `site/data/coastline-110m.json` by `scripts/coastlines.py`.
 
 A snippet is the lines between a comment `snippet: NAME` and a comment
 `end snippet`, each alone on its line, dedented. The build fails if one
@@ -81,10 +80,12 @@ RUNS = {
 
 # The globe's examples, each a tour command line the build checks: its
 # label, and the line. The first of each kind is what the globe starts
-# with.
+# with: Wellington and Salamanca, nearly opposite each other, where the
+# geodesic and the sphere's great circle part by about 1,600 km, so the
+# difference shows (elsewhere they're a few km apart).
 POINT_CHIPS = [
-    ("New York to Paris", "geo '40.6 -73.8' '49.01666667 2.55'"),
     ("Wellington to Salamanca, nearly opposite", "geo '41°19′S 174°49′E' '40°58′N 5°30′W'"),
+    ("New York to Paris", "geo '40.6 -73.8' '49.01666667 2.55'"),
     ("Pittsburgh to Greenwich", "geo 'N40 26.767 W79 58.933' '51.4778N 0.0015W'"),
     ("A quarter of the equator", "geo '0 0' '0 90'"),
 ]
@@ -321,16 +322,11 @@ def globe_parts(results):
     the inputs, and what the tour prints for them."""
     first, area = POINT_CHIPS[0][1], AREA_CHIPS[0][1]
     start, end = args_of(first)
-    body_radios = "\n".join(
-        f'              <label><input type="radio" name="body" value="{id}"{" checked" if id == "earth" else ""}> {name}</label>'
-        for id, name in [("earth", "Earth"), ("moon", "Moon"), ("mars", "Mars"), ("saturn", "Saturn")]
-    )
     out = results[first]["stdout"]
     return {
-        "BODIES": body_radios,
         "FROM": esc(start),
         "TO": esc(end),
-        "VERTICES": esc("\n".join(args_of(area)[1:])),
+        "VERTICES": esc("|".join(args_of(area)[1:])),
         "POINT_CHIPS": "\n".join(chip_html(label, line, results, "points") for label, line in POINT_CHIPS),
         "AREA_CHIPS": "\n".join(chip_html(label, line, results, "area") for label, line in AREA_CHIPS),
         "OUTPUT": f'<pre class="term" tabindex="0">{esc(out)}</pre>',

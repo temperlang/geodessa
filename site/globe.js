@@ -20,9 +20,9 @@ const RAD = Math.PI / 180;
  */
 
 /**
- * A marker at a point, with a short label.
+ * A marker at a point, with a short label, ringed when selected.
  *
- * @typedef {{ point: Point, label: string, color: string }} Marker
+ * @typedef {{ point: Point, label: string, color: string, selected?: boolean }} Marker
  */
 
 /** The colors a globe is painted in, read from CSS. */
@@ -146,6 +146,29 @@ export class Globe {
     if (disc < 0) return null;
     const t = (-qb + Math.sqrt(disc)) / (2 * qa);
     return [base[0] + t * toward[0], base[1] + t * toward[1], base[2] + t * toward[2]];
+  }
+
+  /**
+   * The marker nearest a spot on the canvas, on the side facing the
+   * viewer and within `reach` pixels, by its index, or -1.
+   *
+   * @param {number} px
+   * @param {number} py
+   * @param {number} reach
+   */
+  hit(px, py, reach) {
+    const axes = this.axes();
+    let best = -1;
+    let bestDistance = reach;
+    for (const [i, marker] of this.markers.entries()) {
+      const p = this.project(marker.point.lat, marker.point.lon, axes);
+      const distance = Math.hypot(p.x - px, p.y - py);
+      if (p.visible && distance <= bestDistance) {
+        best = i;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
 
   /** Fits the canvas to its box, at the screen's pixel density. */
@@ -302,6 +325,13 @@ export class Globe {
     for (const marker of this.markers) {
       const p = this.project(marker.point.lat, marker.point.lon, axes);
       ctx.globalAlpha = p.visible ? 1 : 0.35;
+      if (marker.selected) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 11, 0, 2 * Math.PI);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = palette.text;
+        ctx.stroke();
+      }
       ctx.beginPath();
       ctx.arc(p.x, p.y, 6, 0, 2 * Math.PI);
       ctx.fillStyle = marker.color;

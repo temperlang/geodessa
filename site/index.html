@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Geodessa: distances on the real Earth, the same in every language</title>
-  <meta name="description" content="Geodesics on the Earth, the Moon, Mars, or any ellipsoid, accurate to nanometers by Karney's algorithms, identical in C++, C#, Java, JavaScript, Lua, Python, and Rust. Try it on a live globe in your browser.">
+  <meta name="description" content="Geodesics on the Earth, or any ellipsoid, accurate to nanometers by Karney's algorithms, identical in C++, C#, Java, JavaScript, Lua, Python, and Rust. Try it on a live globe in your browser.">
   <link rel="stylesheet" href="style.css">
   <!-- Geodessa and Temper's runtime, for the globe. -->
   <script type="importmap">
@@ -52,8 +52,8 @@
       </p>
         <div class="globe-layout">
           <div class="globe-stage">
-            <canvas id="globe" tabindex="0" role="img"<!--COASTS--> aria-label="A globe showing the paths between the chosen points. Arrow keys turn it, plus and minus zoom. The numbers beside it say the same."></canvas>
-            <p class="globe-hint" id="globe-hint" aria-live="polite">Drag to turn the globe; click to place A, then B.</p>
+            <canvas id="globe" tabindex="0" role="img"<!--COASTS--> aria-label="A globe showing the paths between the chosen points. Arrow keys turn it, plus and minus zoom, and Delete removes a selected corner. The fields beside it set the points, and the numbers there say what it shows."></canvas>
+            <p class="globe-hint" id="globe-hint" aria-live="polite">Drag to turn the globe, or drag A or B to move it. Click to place A, then B.</p>
             <div class="globe-tools globe-live">
               <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
               <button type="button" id="zoom-out" aria-label="Zoom out">&#8722;</button>
@@ -61,10 +61,6 @@
             </div>
           </div>
           <div class="globe-panel">
-            <fieldset class="segmented globe-live">
-              <legend>Body</legend>
-<!--BODIES-->
-            </fieldset>
             <fieldset class="segmented globe-live">
               <legend>Measure</legend>
               <label><input type="radio" name="mode" value="points" checked> Two points</label>
@@ -86,15 +82,20 @@
               </ul>
             </div>
             <div id="mode-area" hidden>
-              <label for="vertices" class="pane-title">Corners, one per line</label>
-              <textarea id="vertices" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="vertices-status"><!--VERTICES--></textarea>
+              <p class="pane-title" id="corners-title">Corners</p>
+              <ol class="corners" id="corners" aria-labelledby="corners-title" data-vertices="<!--VERTICES-->"></ol>
               <p class="status" id="vertices-status" aria-live="polite"></p>
-              <ul class="chips globe-live" aria-label="Examples">
+              <div class="corner-tools">
+                <button type="button" id="add-corner">Add a corner</button>
+                <button type="button" id="remove-corner">Remove the last corner</button>
+                <button type="button" id="clear">Clear</button>
+              </div>
+              <ul class="chips" aria-label="Examples">
 <!--AREA_CHIPS-->
-                <li><button type="button" class="chip" id="clear">Clear</button></li>
               </ul>
             </div>
             <ul class="legend" id="globe-legend" aria-live="polite"></ul>
+            <p class="why" id="globe-why"></p>
             <p class="output-label">What the tour&#8217;s <code>geo</code> prints for these</p>
             <div id="globe-output" aria-live="polite">
 <!--OUTPUT-->
@@ -109,10 +110,11 @@
           The text is the tour&#8217;s output format, made here by the
           same JavaScript the build runs in Node for every one of the
           tour&#8217;s command lines, and checks against what all seven
-          languages print. Other bodies use their IAU 2015 shapes. Shapes
-          are drawn to
-          true scale: Earth&#8217;s flattening, 1 part in 298, is too small to
-          see; Saturn&#8217;s isn&#8217;t.<!--COAST_NOTE-->
+          languages print. The globe is drawn to true scale: the
+          Earth&#8217;s flattening, 1 part in 298, is too small to see.
+          Geodessa measures on other bodies too, such as the Moon, Mars,
+          and Saturn by their IAU 2015 shapes, or on any
+          <a href="https://github.com/temperlang/geodessa#ellipsoids">ellipsoid</a>.<!--COAST_NOTE-->
         </p>
       </div>
   </section>

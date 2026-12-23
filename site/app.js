@@ -4,7 +4,7 @@
 // script.
 
 import { Globe, Palette } from "./globe.js";
-import { area, bodies, inverse, parse, parseError, paths } from "./geo.js";
+import { area, inverse, parse, parseError, paths } from "./geo.js";
 
 const DEFAULT_LANGUAGE = "py";
 
@@ -61,10 +61,12 @@ const fromInput = /** @type {HTMLInputElement} */ ($("from"));
 const toInput = /** @type {HTMLInputElement} */ ($("to"));
 const fromStatus = $("from-status");
 const toStatus = $("to-status");
-const vertexInput = /** @type {HTMLTextAreaElement} */ ($("vertices"));
-const vertexStatus = $("vertices-status");
+const cornerList = $("corners");
+const cornerStatus = $("vertices-status");
+const removeButton = /** @type {HTMLButtonElement} */ ($("remove-corner"));
 const output = $("globe-output");
 const legend = $("globe-legend");
+const why = $("globe-why");
 const extra = $("globe-extra");
 const hint = $("globe-hint");
 const pointsPanel = $("mode-points");
@@ -76,12 +78,32 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const LIBRARY = "geodessa";
 /** @type {Record<string, any>} */
 const g = await import(LIBRARY);
-const BODIES = bodies(g);
 
-let body = BODIES[0];
+// The globe shows the Earth. Everything below takes its ellipsoid as
+// given, so another body needs only its ellipsoid here (Geodessa has the
+// IAU's) and something on its surface worth drawing.
+const ellipsoid = g.wgs84;
+
 let mode = "points";
 // Which point a click on the globe places next.
 let next = "from";
+/**
+ * The polygon's corners, as typed or placed, in order; blank ones are
+ * skipped.
+ *
+ * @type {string[]}
+ */
+let corners = (cornerList.dataset.vertices ?? "").split("|").filter(Boolean);
+/** The selected corner, by index, or -1. */
+let selected = -1;
+/** Which corner each of the globe's markers is, in area mode. @type {number[]} */
+let markerCorners = [];
+
+const MOVE_POINTS = "Drag to turn the globe, or drag A or B to move it.";
+const HINTS = {
+  points: `${MOVE_POINTS} Click to place A, then B.`,
+  area: "Drag to turn the globe, or drag a corner to move it. Click to add a corner, or click one to select it.",
+};
 
 /** The CSS colors of the three lines, by what they are. */
 function lineColors() {
@@ -92,6 +114,7 @@ function lineColors() {
 }
 
 const globe = new Globe(canvas, new Palette(canvas));
+globe.ratio = ellipsoid.b / ellipsoid.a;
 // Dashes tell the lines apart without color too.
 const DASH = { geodesic: [], rhumb: [9, 6], sphere: [2, 5] };
 
@@ -99,7 +122,7 @@ const DASH = { geodesic: [], rhumb: [9, 6], sphere: [2, 5] };
  * Says what's wrong with a coordinate string, under its input, as the
  * tour says it, and marks the input invalid.
  *
- * @param {HTMLInputElement | HTMLTextAreaElement} input
+ * @param {HTMLInputElement} input
  * @param {HTMLElement} status
  * @param {string} message
  */
@@ -165,11 +188,138 @@ function terminal(text, error = false) {
   return pre;
 }
 
+/**
+ * How far apart the drawn geodesic and the sphere's great circle get: the
+ * largest distance from a point of the geodesic to the great circle's
+ * plane, on the sphere of the same mean radius. The plane is through the
+ * start and the great circle's middle, which stays well defined for
+ * points nearly opposite each other.
+ *
+ * @param {{ lat: number, lon: number }[]} geodesic
+ * @param {{ lat: number, lon: number }[]} sphere
+ */
+function apart(geodesic, sphere) {
+  const unit = (/** @type {{ lat: number, lon: number }} */ p) => {
+    const lat = (p.lat * Math.PI) / 180;
+    const lon = (p.lon * Math.PI) / 180;
+    return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+  };
+  const a = unit(sphere[0]);
+  const m = unit(sphere[Math.floor(sphere.length / 2)]);
+  const n = [a[1] * m[2] - a[2] * m[1], a[2] * m[0] - a[0] * m[2], a[0] * m[1] - a[1] * m[0]];
+  const length = Math.hypot(...n);
+  if (length < 1e-12) return 0;
+  let most = 0;
+  for (const point of geodesic) {
+    const p = unit(point);
+    most = Math.max(most, Math.abs(p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / length);
+  }
+  return Math.asin(Math.min(1, most)) * ellipsoid.meanRadius;
+}
+
+/**
+ * Why the geodesic and the sphere's great circle differ, or don't, in a
+ * sentence or two.
+ *
+ * @param {number} distance the geodesic's length
+ * @param {number} gap how far apart the two paths get
+ * @param {number} off how far off the sphere's length is
+ */
+function whyText(distance, gap, off) {
+  if (distance < 1) return "";
+  if (gap >= 50e3) {
+    return (
+      `Why the paths part: A and B are nearly opposite each other, so paths in many directions are almost equally short, ` +
+      `and the Earth's flattening, slight as it is, moves the shortest one up to ${km(gap)} from the sphere's great circle.`
+    );
+  }
+  return (
+    `Here the geodesic and the sphere's great circle stay within ${gap < 1e3 ? `${Math.round(gap)} m` : km(gap)} of each other, too close to tell apart on the globe: ` +
+    `the sphere errs in the length, by ${km(Math.abs(off))}, more than in the path. ` +
+    `They part for points nearly opposite each other, such as Wellington and Salamanca.`
+  );
+}
+
+/** @param {number} i */
+function cornerInput(i) {
+  return /** @type {HTMLInputElement | null} */ (document.getElementById(`corner-${i}`));
+}
+
+/**
+ * Lists the corners, each in a text field with a button to remove it.
+ *
+ * @param {number} [focus] the corner whose field to focus
+ */
+function renderCorners(focus = -1) {
+  cornerList.replaceChildren(
+    ...corners.map((text, i) => {
+      const row = document.createElement("li");
+      row.className = "coord-row";
+      const label = document.createElement("label");
+      label.htmlFor = `corner-${i}`;
+      label.textContent = String(i + 1);
+      const input = document.createElement("input");
+      input.id = `corner-${i}`;
+      input.type = "text";
+      input.value = text;
+      input.spellcheck = false;
+      input.autocomplete = "off";
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("aria-describedby", "vertices-status");
+      input.addEventListener("input", () => {
+        corners[i] = input.value;
+        update();
+      });
+      input.addEventListener("focus", () => select(i));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove corner ${i + 1}`);
+      remove.addEventListener("click", () => removeCorner(i, true));
+      row.append(label, input, remove);
+      return row;
+    }),
+  );
+  if (focus >= 0) cornerInput(focus)?.focus();
+}
+
+/**
+ * Selects a corner, or none, and says what can be done with it.
+ *
+ * @param {number} i
+ */
+function select(i) {
+  selected = i;
+  hint.textContent =
+    i >= 0 ? `Corner ${i + 1} selected: drag it to move it, or remove it with “Remove corner ${i + 1}” or the Delete key.` : HINTS.area;
+  update();
+}
+
+/**
+ * Removes a corner, and keeps the keyboard's place in the list.
+ *
+ * @param {number} i
+ * @param {boolean} [fromList] whether a button in the list did it
+ */
+function removeCorner(i, fromList = false) {
+  if (i < 0 || i >= corners.length) return;
+  corners.splice(i, 1);
+  selected = -1;
+  renderCorners();
+  hint.textContent = `Removed corner ${i + 1}.`;
+  if (fromList) {
+    const buttons = /** @type {HTMLButtonElement[]} */ ([...cornerList.querySelectorAll("button.remove")]);
+    (buttons[Math.min(i, buttons.length - 1)] ?? $("add-corner")).focus();
+  }
+  update();
+}
+
 /** Measures what the inputs say, and draws it. */
 function update() {
   const colors = lineColors();
-  globe.ratio = body.ellipsoid.b / body.ellipsoid.a;
-  globe.coasts = body.id === "earth" ? coasts : [];
+  globe.coasts = coasts;
+  why.textContent = "";
   if (mode === "points") {
     const from = parse(g, fromInput.value);
     const to = parse(g, toInput.value);
@@ -187,8 +337,8 @@ function update() {
     }
     const start = from.point;
     const end = to.point;
-    const result = inverse(g, body.ellipsoid, start, end);
-    const drawn = paths(g, body.ellipsoid, start, end, 181);
+    const result = inverse(g, ellipsoid, start, end);
+    const drawn = paths(g, ellipsoid, start, end, 181);
     globe.strokes = [
       { points: drawn.sphere, color: colors.sphere, width: 2.5, dash: DASH.sphere },
       { points: drawn.rhumb, color: colors.rhumb, width: 2.5, dash: DASH.rhumb },
@@ -211,44 +361,54 @@ function update() {
         Math.abs(off) < 0.0005 ? `${km(result.sphere)}, the same` : `${km(result.sphere)}, ${off < 0 ? "short" : "over"} by ${km(Math.abs(off))}`,
       ),
     );
+    why.textContent = whyText(result.line.s12, apart(drawn.geodesic, drawn.sphere), off);
     extra.replaceChildren();
-    if (body.id === "earth") {
-      for (const [name, point] of [["A", start], ["B", end]]) {
-        const p = /** @type {{ lat: number, lon: number }} */ (point);
-        const item = document.createElement("li");
-        const tile = g.latLonToTile(p, 12);
-        item.textContent = `${name}: geohash ${g.geohashEncode(p, 9)}, Web Mercator tile 12/${tile.x}/${tile.y}, quadkey ${tile.quadkey()}`;
-        extra.append(item);
-      }
+    for (const [name, point] of [["A", start], ["B", end]]) {
+      const p = /** @type {{ lat: number, lon: number }} */ (point);
+      const item = document.createElement("li");
+      const tile = g.latLonToTile(p, 12);
+      item.textContent = `${name}: geohash ${g.geohashEncode(p, 9)}, Web Mercator tile 12/${tile.x}/${tile.y}, quadkey ${tile.quadkey()}`;
+      extra.append(item);
     }
   } else {
     /** @type {{ lat: number, lon: number }[]} */
     const points = [];
+    markerCorners = [];
     let problem = "";
-    for (const [i, text] of vertexInput.value.split("\n").entries()) {
-      if (!text.trim()) continue;
-      const parsed = parse(g, text);
-      if ("error" in parsed) {
-        problem ||= `Line ${i + 1}: ${parsed.error.message}`;
-        continue;
+    for (const [i, text] of corners.entries()) {
+      const parsed = text.trim() ? parse(g, text) : undefined;
+      const message = parsed && "error" in parsed ? parsed.error.message : "";
+      cornerInput(i)?.setAttribute("aria-invalid", message ? "true" : "false");
+      if (message) problem ||= `Corner ${i + 1}: ${message}`;
+      if (parsed && "point" in parsed) {
+        points.push(parsed.point);
+        markerCorners.push(i);
       }
-      points.push(parsed.point);
     }
-    invalid(vertexInput, vertexStatus, problem);
-    globe.markers = points.map((point, i) => ({ point, label: String(i + 1), color: colors.geodesic }));
+    cornerStatus.textContent = problem;
+    cornerStatus.classList.toggle("bad", Boolean(problem));
+    const last = selected >= 0 ? selected : corners.length - 1;
+    removeButton.textContent = selected >= 0 ? `Remove corner ${selected + 1}` : "Remove the last corner";
+    removeButton.disabled = last < 0;
+    globe.markers = points.map((point, k) => ({
+      point,
+      label: String(markerCorners[k] + 1),
+      color: colors.geodesic,
+      selected: markerCorners[k] === selected,
+    }));
     if (points.length < 3) {
-      output.replaceChildren(terminal("Give three points or more, one per line, or click the globe.\n"));
+      output.replaceChildren(terminal("Give three corners or more: click the globe, or add them here.\n"));
       globe.strokes = [];
       legend.replaceChildren();
       extra.replaceChildren();
       globe.draw();
       return;
     }
-    const result = area(g, body.ellipsoid, points);
+    const result = area(g, ellipsoid, points);
     /** @type {{ lat: number, lon: number }[]} */
     const edges = [];
     for (const [i, point] of points.entries()) {
-      edges.push(...paths(g, body.ellipsoid, point, points[(i + 1) % points.length], 61).geodesic);
+      edges.push(...paths(g, ellipsoid, point, points[(i + 1) % points.length], 61).geodesic);
     }
     globe.strokes = [{ points: edges, color: colors.geodesic, width: 3, dash: [] }];
     output.replaceChildren(terminal(result.lines.join("\n") + "\n"));
@@ -264,6 +424,17 @@ function update() {
     extra.replaceChildren();
   }
   globe.draw();
+}
+
+// Redraws once a frame at most, while a point is dragged.
+let pending = false;
+function updateSoon() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => {
+    pending = false;
+    update();
+  });
 }
 
 // Natural Earth's coastlines, packed by scripts/coastlines.py: each line
@@ -356,19 +527,84 @@ function spin() {
   if (spinning) requestAnimationFrame(spin);
 }
 
-/** @type {{ x: number, y: number, lat: number, lon: number, moved: boolean } | undefined} */
+// Pressing on the globe turns it, unless the press is on a point (A, B,
+// or a corner), which it then moves. Fingers get a wider reach than a
+// mouse.
+
+/**
+ * The spot on the canvas under the pointer.
+ *
+ * @param {PointerEvent} event
+ * @returns {[number, number]}
+ */
+function spot(event) {
+  const box = canvas.getBoundingClientRect();
+  return [event.clientX - box.left, event.clientY - box.top];
+}
+
+/** @param {PointerEvent} event */
+function pointAt(event) {
+  return globe.hit(...spot(event), event.pointerType === "mouse" ? 14 : 24);
+}
+
+/**
+ * The latitude and longitude under the pointer, as text the inputs take,
+ * or "" off the globe. Back from the drawing's units to meters, and to
+ * latitude and longitude by Geodessa's own ECEF conversion.
+ *
+ * @param {PointerEvent} event
+ */
+function surfaceAt(event) {
+  const hit = globe.pick(...spot(event));
+  if (!hit) return "";
+  const a = ellipsoid.a;
+  const point = ellipsoid.fromEcef(new g.Ecef(hit[0] * a, hit[1] * a, hit[2] * a));
+  return `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`;
+}
+
+/**
+ * Moves a marker's point, A, B, or a corner, to where a coordinate string
+ * says.
+ *
+ * @param {number} marker
+ * @param {string} text
+ */
+function movePoint(marker, text) {
+  if (mode === "points") {
+    (marker === 0 ? fromInput : toInput).value = text;
+  } else {
+    const i = markerCorners[marker];
+    corners[i] = text;
+    const input = cornerInput(i);
+    if (input) input.value = text;
+  }
+  updateSoon();
+}
+
+/** @type {{ x: number, y: number, lat: number, lon: number, moved: boolean, point: number } | undefined} */
 let drag;
 canvas.addEventListener("pointerdown", (event) => {
   stopMotion();
   canvas.setPointerCapture(event.pointerId);
-  drag = { x: event.clientX, y: event.clientY, lat: globe.viewLat, lon: globe.viewLon, moved: false };
+  const point = pointAt(event);
+  drag = { x: event.clientX, y: event.clientY, lat: globe.viewLat, lon: globe.viewLon, moved: false, point };
+  canvas.style.cursor = point >= 0 ? "grabbing" : "";
 });
 canvas.addEventListener("pointermove", (event) => {
-  if (!drag) return;
+  if (!drag) {
+    // Hovering: a hand over the points, to say they move.
+    if (event.pointerType === "mouse") canvas.style.cursor = pointAt(event) >= 0 ? "grab" : "";
+    return;
+  }
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) drag.moved = true;
   if (!drag.moved) return;
+  if (drag.point >= 0) {
+    const text = surfaceAt(event);
+    if (text) movePoint(drag.point, text);
+    return;
+  }
   const perPixel = 90 / globe.size.scale;
   globe.viewLon = drag.lon - dx * perPixel;
   globe.viewLat = Math.max(-89, Math.min(89, drag.lat + dy * perPixel));
@@ -377,27 +613,32 @@ canvas.addEventListener("pointermove", (event) => {
 canvas.addEventListener("pointerup", (event) => {
   const was = drag;
   drag = undefined;
-  if (!was || was.moved) return;
-  const box = canvas.getBoundingClientRect();
-  const hit = globe.pick(event.clientX - box.left, event.clientY - box.top);
-  if (!hit) return;
-  // Back from the drawing's units to meters, and to latitude and
-  // longitude by Geodessa's own ECEF conversion.
-  const a = body.ellipsoid.a;
-  const point = body.ellipsoid.fromEcef(new g.Ecef(hit[0] * a, hit[1] * a, hit[2] * a));
-  const text = `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`;
+  canvas.style.cursor = was && was.point >= 0 && event.pointerType === "mouse" ? "grab" : "";
+  if (!was) return;
+  if (was.point >= 0) {
+    // A corner pressed, moved or not, is the selected one.
+    if (mode === "area") select(markerCorners[was.point]);
+    return;
+  }
+  if (was.moved) return;
+  const text = surfaceAt(event);
+  if (!text) return;
   if (mode === "points") {
     const input = next === "from" ? fromInput : toInput;
     input.value = text;
     next = next === "from" ? "to" : "from";
-    hint.textContent = `Drag to turn the globe; click to place ${next === "from" ? "A" : "B"}.`;
+    hint.textContent = `${MOVE_POINTS} Click to place ${next === "from" ? "A" : "B"}.`;
   } else {
-    vertexInput.value = (vertexInput.value.trimEnd() + "\n" + text).trimStart();
+    corners.push(text);
+    selected = -1;
+    renderCorners();
+    hint.textContent = HINTS.area;
   }
   update();
 });
 canvas.addEventListener("pointercancel", () => {
   drag = undefined;
+  canvas.style.cursor = "";
 });
 canvas.addEventListener("keydown", (event) => {
   /** @type {Record<string, [number, number]>} */
@@ -412,6 +653,10 @@ canvas.addEventListener("keydown", (event) => {
     zoom(1.25);
   } else if (event.key === "-") {
     zoom(1 / 1.25);
+  } else if ((event.key === "Delete" || event.key === "Backspace") && mode === "area" && selected >= 0) {
+    removeCorner(selected);
+  } else if (event.key === "Escape" && mode === "area" && selected >= 0) {
+    select(-1);
   } else {
     return;
   }
@@ -433,21 +678,15 @@ $("face").addEventListener("click", () => {
   faceDrawing();
 });
 
-// Bodies and modes, as radio buttons.
+// Modes, as radio buttons, and the examples.
 
-for (const radio of /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('input[name="body"]')])) {
-  radio.addEventListener("change", () => {
-    body = BODIES.find((b) => b.id === radio.value) ?? BODIES[0];
-    update();
-  });
-}
 for (const radio of /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('input[name="mode"]')])) {
   radio.addEventListener("change", () => {
     mode = radio.value;
+    selected = -1;
     pointsPanel.hidden = mode !== "points";
     areaPanel.hidden = mode !== "area";
-    hint.textContent =
-      mode === "points" ? "Drag to turn the globe; click to place A, then B." : "Drag to turn the globe; click to add corners.";
+    hint.textContent = mode === "points" ? HINTS.points : HINTS.area;
     update();
     faceDrawing();
   });
@@ -463,19 +702,33 @@ for (const chip of /** @type {HTMLButtonElement[]} */ ([...document.querySelecto
 }
 for (const chip of /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll(".chip[data-vertices]")])) {
   chip.addEventListener("click", () => {
-    vertexInput.value = (chip.dataset.vertices ?? "").split("|").join("\n");
+    corners = (chip.dataset.vertices ?? "").split("|");
+    selected = -1;
+    renderCorners();
+    hint.textContent = HINTS.area;
     update();
     faceDrawing();
   });
 }
+$("add-corner").addEventListener("click", () => {
+  corners.push("");
+  renderCorners(corners.length - 1);
+  update();
+});
+removeButton.addEventListener("click", () => {
+  removeCorner(selected >= 0 ? selected : corners.length - 1);
+  if (removeButton.disabled) $("add-corner").focus();
+});
 $("clear").addEventListener("click", () => {
-  vertexInput.value = "";
+  corners = [];
+  selected = -1;
+  renderCorners();
+  hint.textContent = HINTS.area;
   update();
 });
 
 fromInput.addEventListener("input", update);
 toInput.addEventListener("input", update);
-vertexInput.addEventListener("input", update);
 for (const input of [fromInput, toInput]) input.addEventListener("change", faceDrawing);
 
 // Redraws at the new size, and in the new colors when the scheme changes.
@@ -489,6 +742,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
 });
 
 document.body.classList.add("globe-ready");
+renderCorners();
 globe.resize();
 update();
 const first = globe.strokes.at(-1)?.points;
