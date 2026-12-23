@@ -29,7 +29,7 @@ reached by going on through the pole along the meridian, and NaN for
 `point2`'s longitude, as GeographicLib does. Longitudes are reduced
 to [-180, 180], as for geodesics.
 
-    export class RhumbResult(
+    export @data class RhumbResult(
       public point1: LatLon,
       public azi12: Float64,
       public point2: LatLon,

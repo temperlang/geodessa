@@ -25,7 +25,7 @@ Marks after degrees, minutes, and seconds, or a separator between
 them, built by name, as in `{ class: DmsStyle, degree: "°", minute:
 "′", second: "″" }`.
 
-    export class DmsStyle(
+    export @data class DmsStyle(
       public degree: String = "",
       public minute: String = "",
       public second: String = "",
@@ -213,7 +213,7 @@ digit is exact: from 2^53 up, where a double is `m * 2^k` for a whole
 An angle in degrees, and its hemisphere letter, upper case: `N`, `S`,
 `E`, `W`, or empty when there was none.
 
-    export class DmsAngle(public degrees: Float64, public hemisphere: String) {}
+    export @data class DmsAngle(public degrees: Float64, public hemisphere: String) {}
 
 One angle. Its components are a number with a mark (`d`, `°`, `º`,
 `⁰`, `˚`, `∘`, or `*` for degrees; `'`, `′`, `´`, `‘`, `’`, or `‵`
@@ -772,8 +772,8 @@ The first failures, for an assertion's message.
           let p = if (c.lonFirst) { parseLonLat(c.text) } else { parseLatLon(c.text) };
           if (!c.ok) {
             "${p.lat.toString()} ${p.lon.toString()}, not an error"
-          } else if (!sameAngle(p.lat, c.latitude) || !sameAngle(p.lon, c.longitude)) {
-            "${p.lat.toString()} ${p.lon.toString()}, not ${c.latitude.toString()} ${c.longitude.toString()}"
+          } else if (!sameAngle(p.lat, c.lat) || !sameAngle(p.lon, c.lon)) {
+            "${p.lat.toString()} ${p.lon.toString()}, not ${c.lat.toString()} ${c.lon.toString()}"
           } else { "" }
         } catch (e) {
           if (c.ok) { "an error" } else { "" }

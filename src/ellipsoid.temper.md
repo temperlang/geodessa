@@ -49,7 +49,7 @@ An ellipsoid that can't be: a radius that isn't finite and positive.
 
       /** A geodetic point (latitude and longitude in degrees, height in meters) to ECEF. */
       public toEcef(point: GeodeticPoint): Ecef {
-        geodeticToEcef(this, point.latitude, point.longitude, point.height)
+        geodeticToEcef(this, point.lat, point.lon, point.height)
       }
 
       /** An ECEF point to geodetic latitude, longitude, and height. */

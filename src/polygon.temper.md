@@ -19,7 +19,7 @@ The number of points, the perimeter in meters (for a polygon, the
 closing edge back to the first point included), and the area in square
 meters (NaN for a polyline).
 
-    export class PolygonResult(
+    export @data class PolygonResult(
       public count: Int,
       public perimeter: Float64,
       public area: Float64,

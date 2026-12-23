@@ -16,7 +16,7 @@ differ.
 
 Two values at once: a sine and cosine, or a sum and its error.
 
-    export class SinCos(public s: Float64, public c: Float64) {}
+    export @data class SinCos(public s: Float64, public c: Float64) {}
 
 ## Signs and zeros
 

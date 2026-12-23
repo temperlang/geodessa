@@ -38,8 +38,8 @@ A parsed pair, by `parseLonLat` if `lonFirst`, else `parseLatLon`.
       public text: String,
       public lonFirst: Boolean,
       public ok: Boolean,
-      public latitude: Float64,
-      public longitude: Float64,
+      public lat: Float64,
+      public lon: Float64,
       public difference: String,
     ) {}
 

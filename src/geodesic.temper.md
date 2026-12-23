@@ -29,7 +29,7 @@ equator, S12, in square meters, positive counterclockwise. Longitudes
 are reduced to [-180, 180]; a point given that way comes back as the
 same object.
 
-    export class GeodesicResult(
+    export @data class GeodesicResult(
       public point1: LatLon,
       public azi1: Float64,
       public point2: LatLon,

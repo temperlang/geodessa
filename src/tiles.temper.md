@@ -21,7 +21,7 @@ The latitude of the map's top edge, `atan(sinh(π))` in degrees.
 
 Projected meters, or pixels.
 
-    export class MapPoint(public x: Float64, public y: Float64) {}
+    export @data class MapPoint(public x: Float64, public y: Float64) {}
 
 ## Tiles
 
