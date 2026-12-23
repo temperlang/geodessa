@@ -200,7 +200,7 @@ any flattening.
 `p[o] x^n + p[o+1] x^(n-1) + ... + p[o+n]` by Horner's rule, or 0 when
 `n < 0`.
 
-    export let polyval(n: Int, p: Listed<Float64>, o: Int, x: Float64): Float64 {
+    let polyval(n: Int, p: Listed<Float64>, o: Int, x: Float64): Float64 {
       if (n < 0) { return 0.0; }
       var y = p[o];
       for (var i = 1; i <= n; i += 1) {

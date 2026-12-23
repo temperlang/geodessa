@@ -4,6 +4,7 @@
 
 import geodessa.Geodesic;
 import geodessa.GeodessaGlobal;
+import geodessa.LatLon;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,13 +12,14 @@ import java.util.List;
 
 public final class Bench {
   public static void main(String[] args) throws Exception {
-    List<double[]> problems = new ArrayList<>();
+    // Geodessa takes points, which callers hold, so they're made once.
+    List<LatLon[]> problems = new ArrayList<>();
     for (String line : Files.readAllLines(Path.of(args[0]))) {
       if (line.isBlank()) continue;
       String[] parts = line.trim().split(" ");
       double[] p = new double[4];
       for (int i = 0; i < 4; i++) p[i] = Double.parseDouble(parts[i]);
-      problems.add(p);
+      problems.add(new LatLon[] {new LatLon(p[0], p[1]), new LatLon(p[2], p[3])});
     }
     double sampleSeconds = Double.parseDouble(args[1]);
     int samples = Integer.parseInt(args[2]);
@@ -33,15 +35,15 @@ public final class Bench {
     System.out.println("geodessa\t" + checksum + "\t" + rates);
   }
 
-  static double pass(Geodesic geod, List<double[]> problems) {
+  static double pass(Geodesic geod, List<LatLon[]> problems) {
     double sum = 0;
-    for (double[] p : problems) sum += geod.inverse(p[0], p[1], p[2], p[3]).s12;
+    for (LatLon[] p : problems) sum += geod.inverse(p[0], p[1]).s12;
     return sum;
   }
 
   static volatile double sink;
 
-  static double sample(Geodesic geod, List<double[]> problems, double seconds) {
+  static double sample(Geodesic geod, List<LatLon[]> problems, double seconds) {
     long start = System.nanoTime();
     long n = 0;
     double elapsed;

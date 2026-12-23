@@ -127,6 +127,9 @@ without it, it gets the area of the rest of the ellipsoid.
 
 ## The polygon
 
+    // The first and last points, before there are any.
+    let nowhere = new LatLon(NaN, NaN);
+
     export class PolygonArea {
       public geodesic: Geodesic;
       public polyline: Boolean;
@@ -136,10 +139,8 @@ without it, it gets the area of the rest of the ellipsoid.
       private var crossings: Int = 0;
       private var areaSum: Accumulator;
       private var perimeterSum: Accumulator;
-      private var lat0: Float64 = NaN;
-      private var lon0: Float64 = NaN;
-      private var lat1: Float64 = NaN;
-      private var lon1: Float64 = NaN;
+      private var first: LatLon = nowhere;
+      private var last: LatLon = nowhere;
 
       public constructor(geodesic: Geodesic, polyline: Boolean) {
         this.geodesic = geodesic;
@@ -158,28 +159,24 @@ without it, it gets the area of the rest of the ellipsoid.
         crossings = 0;
         areaSum = new Accumulator(0.0, 0.0);
         perimeterSum = new Accumulator(0.0, 0.0);
-        lat0 = NaN;
-        lon0 = NaN;
-        lat1 = NaN;
-        lon1 = NaN;
+        first = nowhere;
+        last = nowhere;
       }
 
 The next point, joined to the last by a geodesic.
 
-      public addPoint(lat: Float64, lon: Float64): Void {
+      public addPoint(point: LatLon): Void {
         if (num == 0) {
-          lat0 = lat;
-          lon0 = lon;
+          first = point;
         } else {
-          let r = geodesic.inverse(lat1, lon1, lat, lon);
+          let r = geodesic.inverse(last, point);
           perimeterSum.add(r.s12);
           if (!polyline) {
             areaSum.add(r.area12);
-            crossings += transit(lon1, lon);
+            crossings += transit(last.lon, point.lon);
           }
         }
-        lat1 = lat;
-        lon1 = lon;
+        last = point;
         num += 1;
       }
 
@@ -188,14 +185,13 @@ nothing before the first point.
 
       public addEdge(azi: Float64, s: Float64): Void {
         if (num == 0) { return; }
-        let r = geodesic.line(lat1, lon1, azi).unrolledPosition(s);
+        let r = geodesic.line(last, azi).unrolledPosition(s);
         perimeterSum.add(s);
         if (!polyline) {
           areaSum.add(r.area12);
-          crossings += transitDirect(lon1, r.lon2);
+          crossings += transitDirect(last.lon, r.point2.lon);
         }
-        lat1 = r.lat2;
-        lon1 = r.lon2;
+        last = r.point2;
         num += 1;
       }
 
@@ -208,30 +204,30 @@ The perimeter and area so far. More points may be added after.
         if (polyline) {
           return new PolygonResult(num, perimeterSum.sum(0.0), NaN);
         }
-        let r = geodesic.inverse(lat1, lon1, lat0, lon0);
+        let r = geodesic.inverse(last, first);
         let total = areaSum.copy();
         total.add(r.area12);
-        let c = crossings + transit(lon1, lon0);
+        let c = crossings + transit(last.lon, first.lon);
         total.reduce(area0);
         new PolygonResult(num, perimeterSum.sum(r.s12), reduceArea(area0, total.sum(0.0), c, reverse, sign))
       }
 
 The result with one more point, without adding it.
 
-      public testPoint(lat: Float64, lon: Float64, reverse: Boolean = false, sign: Boolean = true): PolygonResult {
+      public testPoint(point: LatLon, reverse: Boolean = false, sign: Boolean = true): PolygonResult {
         if (num == 0) {
           return new PolygonResult(1, 0.0, if (polyline) { NaN } else { 0.0 });
         }
         var perimeter = perimeterSum.sum(0.0);
-        let first = geodesic.inverse(lat1, lon1, lat, lon);
-        perimeter += first.s12;
+        let there = geodesic.inverse(last, point);
+        perimeter += there.s12;
         if (polyline) {
           return new PolygonResult(num + 1, perimeter, NaN);
         }
-        let second = geodesic.inverse(lat, lon, lat0, lon0);
-        perimeter += second.s12;
-        let sum = areaSum.sum(0.0) + first.area12 + second.area12;
-        let c = crossings + transit(lon1, lon) + transit(lon, lon0);
+        let back = geodesic.inverse(point, first);
+        perimeter += back.s12;
+        let sum = areaSum.sum(0.0) + there.area12 + back.area12;
+        let c = crossings + transit(last.lon, point.lon) + transit(point.lon, first.lon);
         new PolygonResult(num + 1, perimeter, reduceArea(area0, sum, c, reverse, sign))
       }
 
@@ -246,11 +242,11 @@ point.
         if (polyline) {
           return new PolygonResult(num + 1, perimeter, NaN);
         }
-        let edge = geodesic.line(lat1, lon1, azi).unrolledPosition(s);
-        let back = geodesic.inverse(edge.lat2, edge.lon2, lat0, lon0);
+        let edge = geodesic.line(last, azi).unrolledPosition(s);
+        let back = geodesic.inverse(edge.point2, first);
         perimeter += back.s12;
         let sum = areaSum.sum(0.0) + edge.area12 + back.area12;
-        let c = crossings + transitDirect(lon1, edge.lon2) + transit(edge.lon2, lon0);
+        let c = crossings + transitDirect(last.lon, edge.point2.lon) + transit(edge.point2.lon, first.lon);
         new PolygonResult(num + 1, perimeter, reduceArea(area0, sum, c, reverse, sign))
       }
     }
@@ -271,13 +267,13 @@ and degenerate polygons.
 
     let planimeter(points: List<List<Float64>>): PolygonResult {
       let p = geod.polygon();
-      for (let q of points) { p.addPoint(q[0], q[1]); }
+      for (let q of points) { p.addPoint(new LatLon(q[0], q[1])); }
       p.compute()
     }
 
     let polyLength(points: List<List<Float64>>): PolygonResult {
       let p = geod.polyline();
-      for (let q of points) { p.addPoint(q[0], q[1]); }
+      for (let q of points) { p.addPoint(new LatLon(q[0], q[1])); }
       p.compute()
     }
 
@@ -342,18 +338,18 @@ The total area of WGS84, which unsigned areas wrap around.
     test("Planimeter15: reversed and unsigned, tentative points and edges") {
       let r = 18454562325.45119;
       let p = geod.polygon();
-      p.addPoint(2.0, 1.0);
-      p.addPoint(1.0, 2.0);
-      assert(near(p.testPoint(3.0, 3.0, false, true).area, r, 0.5));
-      assert(near(p.testPoint(3.0, 3.0, false, false).area, r, 0.5));
-      assert(near(p.testPoint(3.0, 3.0, true, true).area, -r, 0.5));
-      assert(near(p.testPoint(3.0, 3.0, true, false).area, a0 - r, 0.5));
-      let inv = geod.inverse(1.0, 2.0, 3.0, 3.0);
+      p.addPoint(new LatLon(2.0, 1.0));
+      p.addPoint(new LatLon(1.0, 2.0));
+      assert(near(p.testPoint(new LatLon(3.0, 3.0), false, true).area, r, 0.5));
+      assert(near(p.testPoint(new LatLon(3.0, 3.0), false, false).area, r, 0.5));
+      assert(near(p.testPoint(new LatLon(3.0, 3.0), true, true).area, -r, 0.5));
+      assert(near(p.testPoint(new LatLon(3.0, 3.0), true, false).area, a0 - r, 0.5));
+      let inv = geod.inverse(new LatLon(1.0, 2.0), new LatLon(3.0, 3.0));
       assert(near(p.testEdge(inv.azi1, inv.s12, false, true).area, r, 0.5));
       assert(near(p.testEdge(inv.azi1, inv.s12, false, false).area, r, 0.5));
       assert(near(p.testEdge(inv.azi1, inv.s12, true, true).area, -r, 0.5));
       assert(near(p.testEdge(inv.azi1, inv.s12, true, false).area, a0 - r, 0.5));
-      p.addPoint(3.0, 3.0);
+      p.addPoint(new LatLon(3.0, 3.0));
       assert(near(p.compute(false, true).area, r, 0.5));
       assert(near(p.compute(false, false).area, r, 0.5));
       assert(near(p.compute(true, true).area, -r, 0.5));
@@ -365,26 +361,26 @@ The total area of WGS84, which unsigned areas wrap around.
       let p = geod.polygon();
       var r = p.compute();
       assert(r.area == 0.0 && r.perimeter == 0.0 && r.count == 0);
-      r = p.testPoint(1.0, 1.0);
+      r = p.testPoint(new LatLon(1.0, 1.0));
       assert(r.area == 0.0 && r.perimeter == 0.0 && r.count == 1);
       r = p.testEdge(90.0, 1000.0);
       assert(isNan(r.area) && isNan(r.perimeter));
-      p.addPoint(1.0, 1.0);
+      p.addPoint(new LatLon(1.0, 1.0));
       r = p.compute();
       assert(r.area == 0.0 && r.perimeter == 0.0);
       let l = geod.polyline();
       r = l.compute();
       assert(r.perimeter == 0.0);
-      r = l.testPoint(1.0, 1.0);
+      r = l.testPoint(new LatLon(1.0, 1.0));
       assert(r.perimeter == 0.0);
       r = l.testEdge(90.0, 1000.0);
       assert(isNan(r.perimeter));
-      l.addPoint(1.0, 1.0);
+      l.addPoint(new LatLon(1.0, 1.0));
       r = l.compute();
       assert(r.perimeter == 0.0);
       r = l.testEdge(90.0, 1000.0);
       assert(near(r.perimeter, 1000.0, 1.0e-10));
-      r = l.testPoint(2.0, 2.0);
+      r = l.testPoint(new LatLon(2.0, 2.0));
       assert(near(r.perimeter, 156876.149, 0.5e-3));
     }
 
@@ -395,25 +391,25 @@ The total area of WGS84, which unsigned areas wrap around.
       // The area of one circuit.
       let r = 39433884866571.4277;
       let p = geod.polygon();
-      p.addPoint(lat, 60.0);
-      p.addPoint(lat, 180.0);
-      p.addPoint(lat, -60.0);
-      p.addPoint(lat, 60.0);
-      p.addPoint(lat, 180.0);
-      p.addPoint(lat, -60.0);
+      p.addPoint(new LatLon(lat, 60.0));
+      p.addPoint(new LatLon(lat, 180.0));
+      p.addPoint(new LatLon(lat, -60.0));
+      p.addPoint(new LatLon(lat, 60.0));
+      p.addPoint(new LatLon(lat, 180.0));
+      p.addPoint(new LatLon(lat, -60.0));
       for (var i = 3; i <= 4; i += 1) {
         let k = i.toFloat64();
-        p.addPoint(lat, 60.0);
-        p.addPoint(lat, 180.0);
-        assert(near(p.testPoint(lat, -60.0, false, true).area, k * r, 0.5));
-        assert(near(p.testPoint(lat, -60.0, false, false).area, k * r, 0.5));
-        assert(near(p.testPoint(lat, -60.0, true, true).area, -k * r, 0.5));
-        assert(near(p.testPoint(lat, -60.0, true, false).area, -k * r + a0, 0.5));
+        p.addPoint(new LatLon(lat, 60.0));
+        p.addPoint(new LatLon(lat, 180.0));
+        assert(near(p.testPoint(new LatLon(lat, -60.0), false, true).area, k * r, 0.5));
+        assert(near(p.testPoint(new LatLon(lat, -60.0), false, false).area, k * r, 0.5));
+        assert(near(p.testPoint(new LatLon(lat, -60.0), true, true).area, -k * r, 0.5));
+        assert(near(p.testPoint(new LatLon(lat, -60.0), true, false).area, -k * r + a0, 0.5));
         assert(near(p.testEdge(azi, s, false, true).area, k * r, 0.5));
         assert(near(p.testEdge(azi, s, false, false).area, k * r, 0.5));
         assert(near(p.testEdge(azi, s, true, true).area, -k * r, 0.5));
         assert(near(p.testEdge(azi, s, true, false).area, -k * r + a0, 0.5));
-        p.addPoint(lat, -60.0);
+        p.addPoint(new LatLon(lat, -60.0));
         assert(near(p.compute(false, true).area, k * r, 0.5));
         assert(near(p.compute(false, false).area, k * r, 0.5));
         assert(near(p.compute(true, true).area, -k * r, 0.5));
@@ -423,7 +419,7 @@ The total area of WGS84, which unsigned areas wrap around.
 
     test("Planimeter29: edges by azimuth and length") {
       let p = geod.polygon();
-      p.addPoint(0.0, 0.0);
+      p.addPoint(new LatLon(0.0, 0.0));
       p.addEdge(90.0, 1000.0);
       p.addEdge(0.0, 1000.0);
       p.addEdge(-90.0, 1000.0);
@@ -438,8 +434,8 @@ Beyond GeographicLib's cases: the whole list at once, and clearing.
       let r = geod.polygonArea(points);
       assert(near(r.area, 24952305678.0, 1.0) && r.count == 4);
       let p = geod.polygon();
-      p.addPoint(10.0, 10.0);
-      p.addPoint(11.0, 11.0);
+      p.addPoint(new LatLon(10.0, 10.0));
+      p.addPoint(new LatLon(11.0, 11.0));
       p.clear();
       assert(p.count == 0 && p.compute().perimeter == 0.0);
       // A line along the equator and back has no area.

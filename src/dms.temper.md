@@ -21,37 +21,44 @@ first. Decimal degrees get a degree mark in the marked styles, as in
 GeographicLib's JavaScript. Every digit is exact, of any double: from
 10²¹ up, GeographicLib's JavaScript writes an exponent instead.
 
+Marks after degrees, minutes, and seconds, or a separator between
+them, built by name, as in `{ class: DmsStyle, degree: "°", minute:
+"′", second: "″" }`.
+
     export class DmsStyle(
-      public degree: String,
-      public minute: String,
-      public second: String,
-      public separator: String,
+      public degree: String = "",
+      public minute: String = "",
+      public second: String = "",
+      public separator: String = "",
     ) {}
 
 `40°26′46″N`, `40d26'46"N` (GeographicLib's own), and `40:26:46N`.
 
-    export let unicodeMarks = new DmsStyle("°", "′", "″", "");
-    export let asciiMarks = new DmsStyle("d", "'", "\"", "");
-    export let colons = new DmsStyle("", "", "", ":");
+    export let unicodeMarks = { class: DmsStyle, degree: "°", minute: "′", second: "″" };
+    export let asciiMarks = { class: DmsStyle, degree: "d", minute: "'", second: "\"" };
+    export let colons = { class: DmsStyle, separator: ":" };
 
 The last component written: whole degrees with a fraction, minutes, or
-seconds.
+seconds. A type of its own, so it can't trade places with the
+precision.
 
-    export let dmsDegrees = 0;
-    export let dmsMinutes = 1;
-    export let dmsSeconds = 2;
+    export class DmsUnit(public index: Int) {}
 
-    export let formatAngle(angle: Float64, trailing: Int, precision: Int, style: DmsStyle = unicodeMarks): String {
-      encode(angle, trailing, precision, 0, style)
+    export let dmsDegrees = new DmsUnit(0);
+    export let dmsMinutes = new DmsUnit(1);
+    export let dmsSeconds = new DmsUnit(2);
+
+    export let formatAngle(angle: Float64, trailing: DmsUnit, precision: Int, style: DmsStyle = unicodeMarks): String {
+      encode(angle, trailing.index, precision, 0, style)
     }
-    export let formatLatitude(lat: Float64, trailing: Int, precision: Int, style: DmsStyle = unicodeMarks): String {
-      encode(lat, trailing, precision, 1, style)
+    export let formatLatitude(lat: Float64, trailing: DmsUnit, precision: Int, style: DmsStyle = unicodeMarks): String {
+      encode(lat, trailing.index, precision, 1, style)
     }
-    export let formatLongitude(lon: Float64, trailing: Int, precision: Int, style: DmsStyle = unicodeMarks): String {
-      encode(lon, trailing, precision, 2, style)
+    export let formatLongitude(lon: Float64, trailing: DmsUnit, precision: Int, style: DmsStyle = unicodeMarks): String {
+      encode(lon, trailing.index, precision, 2, style)
     }
-    export let formatAzimuth(azi: Float64, trailing: Int, precision: Int, style: DmsStyle = unicodeMarks): String {
-      encode(azi, trailing, precision, 3, style)
+    export let formatAzimuth(azi: Float64, trailing: DmsUnit, precision: Int, style: DmsStyle = unicodeMarks): String {
+      encode(azi, trailing.index, precision, 3, style)
     }
 
 `kind` is 0 for a plain angle, 1 latitude, 2 longitude, 3 azimuth.
@@ -216,13 +223,16 @@ may separate unmarked components instead. Minutes and seconds must be
 below 60, and only the last component may have a fraction. A sign
 (`+`, `-`, or a Unicode minus or dash) may lead, or a hemisphere letter
 (any case) lead or trail; S and W are negative. Spaces around
-components are ignored.
+components are ignored. `nan`, `inf`, and `infinity`, in any case
+and with an optional sign but no hemisphere, read as themselves, so
+formatted NaN and infinities come back.
 
 Stricter than GeographicLib: a sign and a hemisphere together are an
 error (GeographicLib multiplies them), marks must come in order, and
-there are no exponents or sums of angles. Nor are there `nan` or
-`inf`, minutes or seconds of `60.0` (GeographicLib takes 60 with a
-fraction, though not without), or GeographicLib's rarer lookalikes
+there are no exponents or sums of angles. Nor are there minutes or
+seconds of `60.0` (GeographicLib takes 60 with a fraction, though not
+without), GeographicLib's other spellings of NaN and infinity (`inf0`,
+MSVC's `1.#INF`), or its rarer lookalikes
 (`` ` ``, `ʹ`, `ˊ`, `ˋ`, `‛`, `ʺ`, `‟`, `′′`, `—`, `➕`, `➖`, and the
 figure, hair, and zero-width spaces). Spaces between components are
 more lenient: GeographicLib refuses them. Errors are an
@@ -280,10 +290,47 @@ points, packed as `unit + 3 * length`, or -1.
       throw new InvalidCoordinate("${message} at ${position.toString()}", position);
     }
 
+`nan`, `inf`, or `infinity`, in any case, with an optional sign, and
+only spaces after: its value, or null.
+
+    let numberWord(cps: List<Int>, begin: Int, end: Int): Float64? {
+      var i = begin;
+      var sign = 1.0;
+      if (cps[i] == 43 || isMinus(cps[i])) {
+        if (isMinus(cps[i])) { sign = -1.0; }
+        i += 1;
+        while (i < end && isSpace(cps[i])) { i += 1; }
+      }
+      var e = end;
+      while (e > i && isSpace(cps[e - 1])) { e -= 1; }
+      if (isWord(cps, i, e, "nan")) { return NaN; }
+      if (isWord(cps, i, e, "inf") || isWord(cps, i, e, "infinity")) { return sign * Infinity; }
+      null
+    }
+
+Whether code points `begin` to `end` spell `word`, ignoring ASCII
+case.
+
+    let isWord(cps: List<Int>, begin: Int, end: Int, word: String): Boolean {
+      var k = begin;
+      var j = String.begin;
+      while (word.hasIndex(j)) {
+        if (k >= end) { return false; }
+        let c = cps[k];
+        let lower = if (c >= 65 && c <= 90) { c + 32 } else { c };
+        if (lower != word[j]) { return false; }
+        k += 1;
+        j = word.next(j);
+      }
+      k == end
+    }
+
     let decodeAngle(cps: List<Int>, begin: Int, end: Int): DmsAngle throws GeodessaError {
       var i = begin;
       while (i < end && isSpace(cps[i])) { i += 1; }
       if (i == end) { throw new InvalidCoordinate("empty coordinate", i); }
+      let word = numberWord(cps, i, end);
+      if (word != null) { return new DmsAngle(word, ""); }
       var hemisphere = "";
       var sign = 1.0;
       var signed = false;
@@ -399,7 +446,7 @@ function's name gives the order: `parseLatLon` takes latitude first,
 at a comma, or else after a component ending in a hemisphere letter or
 before one starting with one, or else at the only run of spaces.
 Latitudes must be in [-90, 90] and longitudes in [-540, 540), reduced
-to [-180, 180], as GeographicLib's `DecodeLatLon` says.
+to [-180, 180], or NaN, as GeographicLib's C++ `DecodeLatLon` says.
 
     export let parseLatLon(text: String): LatLon throws GeodessaError { try decodePair(text, false) }
 
@@ -422,8 +469,8 @@ to [-180, 180], as GeographicLib's `DecodeLatLon` says.
       let swap = if (aLat || bLon) { false } else if (aLon || bLat) { true } else { lonFirst };
       let lat = if (swap) { b.degrees } else { a.degrees };
       let lon = if (swap) { a.degrees } else { b.degrees };
-      if (!(lat >= -90.0 && lat <= 90.0)) { throw new InvalidCoordinate("latitude must be in [-90, 90]", 0); }
-      if (!(lon >= -540.0 && lon < 540.0)) { throw new InvalidCoordinate("longitude must be in [-540, 540)", 0); }
+      if (!(isNan(lat) || lat >= -90.0 && lat <= 90.0)) { throw new InvalidCoordinate("latitude must be in [-90, 90]", 0); }
+      if (!(isNan(lon) || lon >= -540.0 && lon < 540.0)) { throw new InvalidCoordinate("longitude must be in [-540, 540)", 0); }
       new LatLon(lat, angNormalize(lon))
     }
 
@@ -557,6 +604,28 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
       assert((parseAngle("12") orelse panic()).hemisphere == "");
     }
 
+    test("parse: nan and inf, as formatting writes them") {
+      assert(isNan(angle("nan")) && isNan(angle("NaN")) && isNan(angle(" -nan ")));
+      assert(angle("inf") == Infinity && angle("-inf") == -Infinity);
+      assert(angle("+Infinity") == Infinity && angle("\u{2212}INF") == -Infinity);
+      assert((parseAngle("inf") orelse panic()).hemisphere == "");
+      for (let v of [NaN, Infinity, -Infinity]) {
+        let s = formatLongitude(v, dmsSeconds, 0);
+        let back = angle(s);
+        assert(if (isNan(v)) { isNan(back) } else { back == v }) { s }
+      }
+      // Only these words, alone: no hemisphere, no other spellings.
+      assert(parseError("infN") == "unexpected character at 0");
+      assert(parseError("N inf") == "unexpected character at 2");
+      assert(parseError("nanx") == "unexpected character at 1");
+      assert(parseError("1.#INF") == "unexpected character at 2");
+      // A pair may be NaN, but an infinity is out of range.
+      let p = parseLatLon("nan nan") orelse panic();
+      assert(isNan(p.lat) && isNan(p.lon));
+      assert(pairError("inf, 10") == "latitude must be in [-90, 90]");
+      assert(pairError("10, -inf") == "longitude must be in [-540, 540)");
+    }
+
     test("parse: errors, with positions") {
       assert(parseError("") == "empty coordinate");
       assert(parseError("40°61′") == "minutes must be less than 60 at 3");
@@ -577,24 +646,24 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
 
     test("parse pairs: order, hemispheres, ranges") {
       var p = parseLatLon("40°26′46″N 79°58′56″W") orelse panic();
-      assert(near(p.latitude, 40.446111111, 1.0e-9) && near(p.longitude, -79.982222222, 1.0e-9));
+      assert(near(p.lat, 40.446111111, 1.0e-9) && near(p.lon, -79.982222222, 1.0e-9));
       // Hemispheres decide, whichever comes first.
       p = parseLatLon("79°58′56″W, 40°26′46″N") orelse panic();
-      assert(near(p.latitude, 40.446111111, 1.0e-9) && near(p.longitude, -79.982222222, 1.0e-9));
+      assert(near(p.lat, 40.446111111, 1.0e-9) && near(p.lon, -79.982222222, 1.0e-9));
       p = parseLatLon("N40 26.767 W79 58.933") orelse panic();
-      assert(near(p.latitude, 40.0 + 26.767 / 60.0, 1.0e-12) && near(p.longitude, -(79.0 + 58.933 / 60.0), 1.0e-12));
+      assert(near(p.lat, 40.0 + 26.767 / 60.0, 1.0e-12) && near(p.lon, -(79.0 + 58.933 / 60.0), 1.0e-12));
       // Without them, the function's name says the order.
       p = parseLatLon("40.446, -79.982") orelse panic();
-      assert(p.latitude == 40.446 && p.longitude == -79.982);
+      assert(p.lat == 40.446 && p.lon == -79.982);
       p = parseLonLat("-79.982 40.446") orelse panic();
-      assert(p.latitude == 40.446 && p.longitude == -79.982);
+      assert(p.lat == 40.446 && p.lon == -79.982);
       // One letter is enough to place both.
       p = parseLatLon("79.982W 40.446") orelse panic();
-      assert(p.latitude == 40.446 && p.longitude == -79.982);
+      assert(p.lat == 40.446 && p.lon == -79.982);
       p = parseLatLon("40.446 79.982W") orelse panic();
-      assert(p.latitude == 40.446 && p.longitude == -79.982);
+      assert(p.lat == 40.446 && p.lon == -79.982);
       // Longitudes are reduced to [-180, 180].
-      assert((parseLatLon("10, 200") orelse panic()).longitude == -160.0);
+      assert((parseLatLon("10, 200") orelse panic()).lon == -160.0);
       assert(pairError("40N, 50S") == "both are latitudes");
       assert(pairError("40E 50W") == "both are longitudes");
       assert(pairError("91, 0") == "latitude must be in [-90, 90]");
@@ -618,7 +687,7 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
         let lat = v.max(-90.0).min(90.0);
         let pair = "${formatLatitude(lat, dmsSeconds, 5)} ${formatLongitude(v, dmsSeconds, 5)}";
         let back = parseLatLon(pair) orelse panic();
-        assert(near(back.latitude, lat, 1.0e-8) && near(back.longitude, v, 1.0e-8)) { pair }
+        assert(near(back.lat, lat, 1.0e-8) && near(back.lon, v, 1.0e-8)) { pair }
       }
     }
 
@@ -629,19 +698,21 @@ every formatted string must match exactly, and every parsed value to
 within two ulps (GeographicLib sums the components in another
 order), with the deliberate differences noted in the cases.
 
-    let glibMarks = new DmsStyle("°", "'", "\"", "");
+    let glibMarks = { class: DmsStyle, degree: "°", minute: "'", second: "\"" };
     let caseStyles = [glibMarks, unicodeMarks, asciiMarks, colons];
+    let caseUnits = [dmsDegrees, dmsMinutes, dmsSeconds];
 
     let formatCase(c: DmsFormatCase): String {
       let style = caseStyles[c.style];
+      let unit = caseUnits[c.trailing];
       if (c.kind == 1) {
-        formatLatitude(c.value, c.trailing, c.precision, style)
+        formatLatitude(c.value, unit, c.precision, style)
       } else if (c.kind == 2) {
-        formatLongitude(c.value, c.trailing, c.precision, style)
+        formatLongitude(c.value, unit, c.precision, style)
       } else if (c.kind == 3) {
-        formatAzimuth(c.value, c.trailing, c.precision, style)
+        formatAzimuth(c.value, unit, c.precision, style)
       } else {
-        formatAngle(c.value, c.trailing, c.precision, style)
+        formatAngle(c.value, unit, c.precision, style)
       }
     }
 
@@ -650,7 +721,11 @@ order), with the deliberate differences noted in the cases.
     }
 
     let sameAngle(a: Float64, b: Float64): Boolean {
-      if (isZero(b)) { a == b && signBit(a) == signBit(b) } else { near(a, b, 4.5e-16 * b.abs()) }
+      if (isNan(b)) {
+        isNan(a)
+      } else if (isZero(b) || !isFinite(b)) {
+        a == b && signBit(a) == signBit(b)
+      } else { near(a, b, 4.5e-16 * b.abs()) }
     }
 
 The first failures, for an assertion's message.
@@ -696,9 +771,9 @@ The first failures, for an assertion's message.
         let got = do {
           let p = if (c.lonFirst) { parseLonLat(c.text) } else { parseLatLon(c.text) };
           if (!c.ok) {
-            "${p.latitude.toString()} ${p.longitude.toString()}, not an error"
-          } else if (!sameAngle(p.latitude, c.latitude) || !sameAngle(p.longitude, c.longitude)) {
-            "${p.latitude.toString()} ${p.longitude.toString()}, not ${c.latitude.toString()} ${c.longitude.toString()}"
+            "${p.lat.toString()} ${p.lon.toString()}, not an error"
+          } else if (!sameAngle(p.lat, c.latitude) || !sameAngle(p.lon, c.longitude)) {
+            "${p.lat.toString()} ${p.lon.toString()}, not ${c.latitude.toString()} ${c.longitude.toString()}"
           } else { "" }
         } catch (e) {
           if (c.ok) { "an error" } else { "" }

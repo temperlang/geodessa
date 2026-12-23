@@ -20,31 +20,17 @@ accepts upper case too.
 
     let geohashMaxLength = 22;
 
-## Cells
-
-A geohash's cell: its bounds in degrees, and its center as `latitude`
-and `longitude`.
-
-    export class GeohashCell(
-      public south: Float64,
-      public west: Float64,
-      public north: Float64,
-      public east: Float64,
-    ) {
-      public get latitude(): Float64 { (south + north) / 2.0 }
-      public get longitude(): Float64 { (west + east) / 2.0 }
-    }
-
 ## Encoding
 
 The geohash of `length` letters (clamped to 1 to 22) for a point. A
 longitude outside [-180, 180] wraps; a latitude outside [-90, 90], or
 NaN, gives the empty string.
 
-    export let geohashEncode(latitude: Float64, longitude: Float64, length: Int): String {
-      if (isNan(latFix(latitude)) || !isFinite(longitude)) { return ""; }
+    export let geohashEncode(point: LatLon, length: Int): String {
+      let latitude = point.lat;
+      if (isNan(latFix(latitude)) || !isFinite(point.lon)) { return ""; }
       let n = length.max(1).min(geohashMaxLength);
-      let lon = angNormalize(longitude);
+      let lon = angNormalize(point.lon);
       var latLo = -90.0;
       var latHi = 90.0;
       var lonLo = -180.0;
@@ -81,10 +67,11 @@ NaN, gives the empty string.
 
 ## Decoding
 
-The cell a geohash names, or an `InvalidGeohash` naming the first bad
+The cell a geohash names, its bounds in degrees (`center` is the
+point it stands for), or an `InvalidGeohash` naming the first bad
 letter's position (counting code points from 0).
 
-    export let geohashDecode(hash: String): GeohashCell throws GeodessaError {
+    export let geohashDecode(hash: String): LatLonBounds throws GeodessaError {
       if (hash.isEmpty) { throw new InvalidGeohash("empty geohash"); }
       var latLo = -90.0;
       var latHi = 90.0;
@@ -112,7 +99,7 @@ letter's position (counting code points from 0).
         position += 1;
         i = hash.next(i);
       }
-      new GeohashCell(latLo, lonLo, latHi, lonHi)
+      new LatLonBounds(new LatLon(latLo, lonLo), new LatLon(latHi, lonHi))
     }
 
     let letterValue(c0: Int): Int {
@@ -133,11 +120,11 @@ cells is.
 
     export let geohashNeighbor(hash: String, north: Int, east: Int): String throws GeodessaError {
       let c = try geohashDecode(hash);
-      let lat = c.latitude + north.toFloat64() * (c.north - c.south);
+      let center = c.center;
+      let lat = center.lat + north.toFloat64() * (c.north - c.south);
       if (lat > 90.0 || lat < -90.0) { return ""; }
-      var lon = c.longitude + east.toFloat64() * (c.east - c.west);
-      lon = angNormalize(lon);
-      geohashEncode(lat, lon, hash.countBetween(String.begin, hash.end))
+      let lon = angNormalize(center.lon + east.toFloat64() * (c.east - c.west));
+      geohashEncode(new LatLon(lat, lon), hash.countBetween(String.begin, hash.end))
     }
 
 The eight neighbors, north first and then clockwise, leaving out any
@@ -176,7 +163,7 @@ and bounds alike, on every backend.
       (a - b).abs() <= tol
     }
 
-    let decoded(hash: String): GeohashCell { geohashDecode(hash) orelse panic() }
+    let decoded(hash: String): LatLonBounds { geohashDecode(hash) orelse panic() }
 
     let neighborsText(hash: String): String {
       let b = new StringBuilder();
@@ -190,23 +177,23 @@ and bounds alike, on every backend.
     test("published examples") {
       // Wikipedia's "Geohash" article: Niemeyer's own example, and its
       // worked example.
-      assert(geohashEncode(57.64911, 10.40744, 11) == "u4pruydqqvj");
-      assert(geohashEncode(42.6, -5.6, 5) == "ezs42");
-      let c = decoded("ezs42");
-      assert(near(c.latitude, 42.605, 1.0e-3) && near(c.longitude, -5.603, 1.0e-3));
+      assert(geohashEncode(new LatLon(57.64911, 10.40744), 11) == "u4pruydqqvj");
+      assert(geohashEncode(new LatLon(42.6, -5.6), 5) == "ezs42");
+      let c = decoded("ezs42").center;
+      assert(near(c.lat, 42.605, 1.0e-3) && near(c.lon, -5.603, 1.0e-3));
       // Redis's GEOHASH documentation: Palermo and Catania, whose 52-bit
       // hashes agree with these in their first ten letters.
-      assert(geohashEncode(38.115556, 13.361389, 10) == "sqc8b49rny");
-      assert(geohashEncode(37.502669, 15.087269, 10) == "sqdtr74hyu");
+      assert(geohashEncode(new LatLon(38.115556, 13.361389), 10) == "sqc8b49rny");
+      assert(geohashEncode(new LatLon(37.502669, 15.087269), 10) == "sqdtr74hyu");
       // Null Island, the top corner, and the bottom corner.
-      assert(geohashEncode(0.0, 0.0, 12) == "s00000000000");
-      assert(geohashEncode(90.0, 180.0, 6) == "zzzzzz");
-      assert(geohashEncode(-90.0, -180.0, 6) == "000000");
+      assert(geohashEncode(new LatLon(0.0, 0.0), 12) == "s00000000000");
+      assert(geohashEncode(new LatLon(90.0, 180.0), 6) == "zzzzzz");
+      assert(geohashEncode(new LatLon(-90.0, -180.0), 6) == "000000");
     }
 
     test("generated cases: encode, bounds, neighbors") {
       for (let k of geohashCases) {
-        let h = geohashEncode(k.lat, k.lon, k.length);
+        let h = geohashEncode(new LatLon(k.lat, k.lon), k.length);
         assert(h == k.hash) { "${k.lat.toString()}, ${k.lon.toString()}: ${h} != ${k.hash}" }
         let c = decoded(h);
         assert(c.south == k.south && c.west == k.west && c.north == k.north && c.east == k.east) { h }
@@ -228,8 +215,8 @@ and bounds alike, on every backend.
 
     test("decode: centers, case, and errors") {
       let c = decoded("u4pruydqqvj");
-      assert(near(c.latitude, 57.64911, 1.0e-6) && near(c.longitude, 10.40744, 1.0e-6));
-      assert(c.latitude == (c.south + c.north) / 2.0);
+      assert(near(c.center.lat, 57.64911, 1.0e-6) && near(c.center.lon, 10.40744, 1.0e-6));
+      assert(c.center.lat == (c.south + c.north) / 2.0);
       assert(decoded("EZS42").north == decoded("ezs42").north);
       assert(neighborsText("s") == "u,v,t,m,k,7,e,g,");
       // Past the north pole, there's no neighbor.
@@ -243,10 +230,10 @@ and bounds alike, on every backend.
     }
 
     test("encode clamps its length, and refuses bad points") {
-      assert(geohashEncode(42.6, -5.6, 0) == "e");
-      assert(geohashEncode(42.6, -5.6, 30).countBetween(String.begin, geohashEncode(42.6, -5.6, 30).end) == 22);
+      assert(geohashEncode(new LatLon(42.6, -5.6), 0) == "e");
+      assert(geohashEncode(new LatLon(42.6, -5.6), 30).countBetween(String.begin, geohashEncode(new LatLon(42.6, -5.6), 30).end) == 22);
       // Longitudes wrap; latitudes outside [-90, 90] and NaN give "".
-      assert(geohashEncode(42.6, 354.4, 5) == "ezs42");
-      assert(geohashEncode(91.0, 0.0, 5) == "");
-      assert(geohashEncode(NaN, 0.0, 5) == "");
+      assert(geohashEncode(new LatLon(42.6, 354.4), 5) == "ezs42");
+      assert(geohashEncode(new LatLon(91.0, 0.0), 5) == "");
+      assert(geohashEncode(new LatLon(NaN, 0.0), 5) == "");
     }

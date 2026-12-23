@@ -15,13 +15,14 @@ int main(int argc, char** argv) {
   std::ifstream in(argv[1]);
   double sampleSeconds = std::atof(argv[2]);
   int samples = std::atoi(argv[3]);
-  std::vector<std::vector<double>> problems;
+  // Geodessa takes points, which callers hold, so they're made once.
+  std::vector<std::pair<std::shared_ptr<geodessa::LatLon>, std::shared_ptr<geodessa::LatLon>>> problems;
   double a, b, c, d;
-  while (in >> a >> b >> c >> d) problems.push_back({a, b, c, d});
+  while (in >> a >> b >> c >> d) problems.emplace_back(geodessa::LatLon::make(a, b), geodessa::LatLon::make(c, d));
   auto geod = geodessa::wgs84()->geodesic();
   auto pass = [&]() {
     double sum = 0;
-    for (auto const& p : problems) sum += geod->inverse(p[0], p[1], p[2], p[3])->s12;
+    for (auto const& p : problems) sum += geod->inverse(p.first, p.second)->s12;
     return sum;
   };
   double checksum = pass();

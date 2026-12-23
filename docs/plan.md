@@ -21,8 +21,10 @@ backend, a JavaScript frontend, and a Lua game server should agree.
 - **Pure Temper first.** `@connected` only with a pure fallback. Math
   core lacks (hypot, cbrt, atanh, copysign, IEEE remainder) is written
   here, as candidates for core later.
-- **Name the order.** Latitude first everywhere, in degrees; the API
-  never guesses lon/lat versus lat/lon.
+- **Name the order.** Points are `LatLon` objects (latitude first, in
+  degrees), never loose numbers, in arguments and results alike, so
+  the API never guesses lon/lat versus lat/lon; lon/lat only where a
+  format demands it (GeoJSON, tiles' x and y).
 - **Honest labels.** Sphere formulas are there, fast and simple, with
   their error stated; geodesics are the default for anything that
   matters.

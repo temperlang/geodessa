@@ -7,7 +7,23 @@ up (ENU), north, east, down (NED), or azimuth, elevation, and range
 (AER). Angles are in degrees, lengths in meters, latitude always
 first.
 
-    export class LatLon(public latitude: Float64, public longitude: Float64) {}
+Points are objects everywhere in Geodessa, never loose numbers, so
+latitude and longitude can't trade places: a function takes `LatLon`s
+(or `GeodeticPoint`s, with a height), and results hold them, ready to
+pass on.
+
+    export @data class LatLon(public lat: Float64, public lon: Float64) {}
+
+A box from its south-west corner to its north-east one, as map tiles
+and geohash cells are, with `west` never past `east`.
+
+    export class LatLonBounds(public southWest: LatLon, public northEast: LatLon) {
+      public get south(): Float64 { southWest.lat }
+      public get west(): Float64 { southWest.lon }
+      public get north(): Float64 { northEast.lat }
+      public get east(): Float64 { northEast.lon }
+      public get center(): LatLon { new LatLon((south + north) / 2.0, (west + east) / 2.0) }
+    }
 
     export class GeodeticPoint(
       public latitude: Float64,
@@ -144,15 +160,15 @@ points are below the horizon).
       private slam: Float64;
       private clam: Float64;
 
-      public constructor(ellipsoid: Ellipsoid, latitude: Float64, longitude: Float64, height: Float64) {
+      public constructor(ellipsoid: Ellipsoid, origin: GeodeticPoint) {
         this.ellipsoid = ellipsoid;
-        this.origin = new GeodeticPoint(latitude, longitude, height);
-        let c = geodeticToEcef(ellipsoid, latitude, longitude, height);
+        this.origin = origin;
+        let c = geodeticToEcef(ellipsoid, origin.latitude, origin.longitude, origin.height);
         this.x0 = c.x;
         this.y0 = c.y;
         this.z0 = c.z;
-        let p = sincosd(latitude);
-        let l = sincosd(longitude);
+        let p = sincosd(origin.latitude);
+        let l = sincosd(origin.longitude);
         this.sphi = p.s;
         this.cphi = p.c;
         this.slam = l.s;
@@ -160,10 +176,10 @@ points are below the horizon).
       }
 
       /** The ECEF point as east, north, and up from the origin. */
-      public ecefToEnu(x: Float64, y: Float64, z: Float64): Enu {
-        let dx = x - x0;
-        let dy = y - y0;
-        let dz = z - z0;
+      public ecefToEnu(point: Ecef): Enu {
+        let dx = point.x - x0;
+        let dy = point.y - y0;
+        let dz = point.z - z0;
         let t = clam * dx + slam * dy;
         new Enu(
           -slam * dx + clam * dy,
@@ -173,42 +189,36 @@ points are below the horizon).
       }
 
       /** East, north, and up from the origin, as ECEF. */
-      public enuToEcef(east: Float64, north: Float64, up: Float64): Ecef {
-        let t = -sphi * north + cphi * up;
+      public enuToEcef(v: Enu): Ecef {
+        let t = -sphi * v.north + cphi * v.up;
         new Ecef(
-          x0 - slam * east + clam * t,
-          y0 + clam * east + slam * t,
-          z0 + cphi * north + sphi * up,
+          x0 - slam * v.east + clam * t,
+          y0 + clam * v.east + slam * t,
+          z0 + cphi * v.north + sphi * v.up,
         )
       }
 
-      public toEnu(latitude: Float64, longitude: Float64, height: Float64): Enu {
-        let c = geodeticToEcef(ellipsoid, latitude, longitude, height);
-        ecefToEnu(c.x, c.y, c.z)
+      public toEnu(point: GeodeticPoint): Enu {
+        ecefToEnu(geodeticToEcef(ellipsoid, point.latitude, point.longitude, point.height))
       }
 
-      public fromEnu(east: Float64, north: Float64, up: Float64): GeodeticPoint {
-        let c = enuToEcef(east, north, up);
+      public fromEnu(v: Enu): GeodeticPoint {
+        let c = enuToEcef(v);
         ecefToGeodetic(ellipsoid, c.x, c.y, c.z)
       }
 
-      public toNed(latitude: Float64, longitude: Float64, height: Float64): Ned {
-        let v = toEnu(latitude, longitude, height);
+      public toNed(point: GeodeticPoint): Ned {
+        let v = toEnu(point);
         new Ned(v.north, v.east, -v.up)
       }
 
-      public fromNed(north: Float64, east: Float64, down: Float64): GeodeticPoint {
-        fromEnu(east, north, -down)
+      public fromNed(v: Ned): GeodeticPoint {
+        fromEnu(new Enu(v.east, v.north, -v.down))
       }
 
-      public toAer(latitude: Float64, longitude: Float64, height: Float64): Aer {
-        enuToAer(toEnu(latitude, longitude, height))
-      }
+      public toAer(point: GeodeticPoint): Aer { enuToAer(toEnu(point)) }
 
-      public fromAer(azimuth: Float64, elevation: Float64, range: Float64): GeodeticPoint {
-        let v = aerToEnu(azimuth, elevation, range);
-        fromEnu(v.east, v.north, v.up)
-      }
+      public fromAer(v: Aer): GeodeticPoint { fromEnu(aerToEnu(v)) }
     }
 
 ENU and AER from each other, in the same frame.
@@ -221,11 +231,11 @@ ENU and AER from each other, in the same frame.
       new Aer(az + 0.0, atan2d(v.up, horizontal), hypot(horizontal, v.up))
     }
 
-    export let aerToEnu(azimuth: Float64, elevation: Float64, range: Float64): Enu {
-      let a = sincosd(azimuth);
-      let e = sincosd(elevation);
-      let horizontal = range * e.c;
-      new Enu(horizontal * a.s, horizontal * a.c, range * e.s)
+    export let aerToEnu(v: Aer): Enu {
+      let a = sincosd(v.azimuth);
+      let e = sincosd(v.elevation);
+      let horizontal = v.range * e.c;
+      new Enu(horizontal * a.s, horizontal * a.c, v.range * e.s)
     }
 
 ## Tests
@@ -235,15 +245,15 @@ ENU and AER from each other, in the same frame.
     }
 
     test("geodetic to ECEF on the axes") {
-      let x = wgs84.toEcef(0.0, 0.0, 0.0);
+      let x = wgs84.toEcef(new GeodeticPoint(0.0, 0.0, 0.0));
       assert(x.x == 6378137.0 && x.y == 0.0 && x.z == 0.0);
-      let y = wgs84.toEcef(0.0, 90.0, 10.0);
+      let y = wgs84.toEcef(new GeodeticPoint(0.0, 90.0, 10.0));
       assert(y.x == 0.0 && y.y == 6378147.0 && y.z == 0.0);
-      let n = wgs84.toEcef(90.0, 0.0, 0.0);
+      let n = wgs84.toEcef(new GeodeticPoint(90.0, 0.0, 0.0));
       assert(n.x == 0.0 && close(n.z, wgs84.b, 1.0e-9));
-      let s = wgs84.toEcef(-90.0, 0.0, -100.0);
+      let s = wgs84.toEcef(new GeodeticPoint(-90.0, 0.0, -100.0));
       assert(close(s.z, -wgs84.b + 100.0, 1.0e-9));
-      let p = wgs84.toEcef(45.0, 45.0, 1000.0);
+      let p = wgs84.toEcef(new GeodeticPoint(45.0, 45.0, 1000.0));
       assert(close(p.x, 3194919.1450605746, 1.0e-8));
       assert(close(p.y, 3194919.1450605746, 1.0e-8));
       assert(close(p.z, 4488055.515647106, 1.0e-8));
@@ -263,8 +273,8 @@ part in 10¹⁵ of its distance from the center far out.
         for (var j = -4; j <= 4; j += 1) {
           let lon = j.toFloat64() * 44.9;
           for (let h of heights) {
-            let c = e.toEcef(lat, lon, h);
-            let g = e.fromEcef(c.x, c.y, c.z);
+            let c = e.toEcef(new GeodeticPoint(lat, lon, h));
+            let g = e.fromEcef(c);
             let r = hypot(hypot(c.x, c.y), c.z);
             let latOk = close(g.latitude, lat, 1.0e-12);
             let lonOk = lat.abs() == 90.0 || close(g.longitude, lon, 1.0e-12);
@@ -288,53 +298,59 @@ part in 10¹⁵ of its distance from the center far out.
     }
 
     test("ECEF to geodetic at the center and on the equatorial plane") {
-      let c = wgs84.fromEcef(0.0, 0.0, 0.0);
+      let c = wgs84.fromEcef(new Ecef(0.0, 0.0, 0.0));
       assert(c.latitude == 90.0 && close(c.height, -wgs84.b, 1.0e-6));
       // Deep inside, near the center, the answer is one of several
       // nearest surface points, but it must give back the same point.
       for (let p of [[1000.0, 0.0, 0.0], [0.0, 2000.0, -10.0], [30000.0, 100.0, 5.0]]) {
-        let g = wgs84.fromEcef(p[0], p[1], p[2]);
-        let b = wgs84.toEcef(g.latitude, g.longitude, g.height);
+        let g = wgs84.fromEcef(new Ecef(p[0], p[1], p[2]));
+        let b = wgs84.toEcef(g);
         assert(close(b.x, p[0], 1.0e-6) && close(b.y, p[1], 1.0e-6) && close(b.z, p[2], 1.0e-6));
       }
-      let g = wgs84.fromEcef(6378137.0, 0.0, 0.0);
+      let g = wgs84.fromEcef(new Ecef(6378137.0, 0.0, 0.0));
       assert(g.latitude == 0.0 && g.longitude == 0.0 && close(g.height, 0.0, 1.0e-9));
     }
 
     test("ENU, NED, and AER") {
-      let frame = wgs84.localFrame(45.0, 7.0, 300.0);
+      let frame = wgs84.localFrame(new GeodeticPoint(45.0, 7.0, 300.0));
       // Straight up.
-      let up = frame.toEnu(45.0, 7.0, 1300.0);
+      let up = frame.toEnu(new GeodeticPoint(45.0, 7.0, 1300.0));
       assert(close(up.east, 0.0, 1.0e-8) && close(up.north, 0.0, 1.0e-8) && close(up.up, 1000.0, 1.0e-8));
-      let aer = frame.toAer(45.0, 7.0, 1300.0);
+      let aer = frame.toAer(new GeodeticPoint(45.0, 7.0, 1300.0));
       assert(close(aer.elevation, 90.0, 1.0e-9) && close(aer.range, 1000.0, 1.0e-8));
       // A point to the north is at azimuth 0, below the horizon.
-      let north = frame.toAer(45.01, 7.0, 300.0);
+      let north = frame.toAer(new GeodeticPoint(45.01, 7.0, 300.0));
       assert(angDiff(north.azimuth, 0.0).s.abs() < 1.0e-9 && north.elevation < 0.0);
-      let east = frame.toAer(45.0, 7.01, 300.0);
+      let east = frame.toAer(new GeodeticPoint(45.0, 7.01, 300.0));
       assert(close(east.azimuth, 90.0, 0.01));
-      let west = frame.toAer(45.0, 6.99, 300.0);
+      let west = frame.toAer(new GeodeticPoint(45.0, 6.99, 300.0));
       assert(close(west.azimuth, 270.0, 0.01));
       // NED is ENU's axes swapped, with down for up.
-      let ned = frame.toNed(45.1, 7.2, 900.0);
-      let enu = frame.toEnu(45.1, 7.2, 900.0);
+      let ned = frame.toNed(new GeodeticPoint(45.1, 7.2, 900.0));
+      let enu = frame.toEnu(new GeodeticPoint(45.1, 7.2, 900.0));
       assert(ned.north == enu.north && ned.east == enu.east && ned.down == -enu.up);
       // And back.
-      let g = frame.fromEnu(enu.east, enu.north, enu.up);
+      let g = frame.fromEnu(enu);
       assert(close(g.latitude, 45.1, 1.0e-12) && close(g.longitude, 7.2, 1.0e-12) && close(g.height, 900.0, 1.0e-8));
-      let g2 = frame.fromNed(ned.north, ned.east, ned.down);
+      let g2 = frame.fromNed(ned);
       assert(close(g2.latitude, 45.1, 1.0e-12) && close(g2.height, 900.0, 1.0e-8));
-      let a = frame.toAer(45.1, 7.2, 900.0);
-      let g3 = frame.fromAer(a.azimuth, a.elevation, a.range);
+      let a = frame.toAer(new GeodeticPoint(45.1, 7.2, 900.0));
+      let g3 = frame.fromAer(a);
       assert(close(g3.latitude, 45.1, 1.0e-12) && close(g3.longitude, 7.2, 1.0e-12) && close(g3.height, 900.0, 1.0e-8));
     }
 
+    test("bounds: corners, edges, and center") {
+      let b = new LatLonBounds(new LatLon(10.0, -20.0), new LatLon(30.0, 40.0));
+      assert(b.south == 10.0 && b.west == -20.0 && b.north == 30.0 && b.east == 40.0);
+      assert(b.center.lat == 20.0 && b.center.lon == 10.0);
+    }
+
     test("a local frame at the pole") {
-      let frame = wgs84.localFrame(90.0, 0.0, 0.0);
+      let frame = wgs84.localFrame(new GeodeticPoint(90.0, 0.0, 0.0));
       // From the north pole, every direction is south; longitude 0 lies
       // at azimuth 180 in the frame of longitude 0.
-      let a = frame.toAer(89.0, 0.0, 0.0);
+      let a = frame.toAer(new GeodeticPoint(89.0, 0.0, 0.0));
       assert(close(a.azimuth, 180.0, 1.0e-9));
-      let b = frame.toAer(89.0, 90.0, 0.0);
+      let b = frame.toAer(new GeodeticPoint(89.0, 90.0, 0.0));
       assert(close(b.azimuth, 90.0, 1.0e-9));
     }

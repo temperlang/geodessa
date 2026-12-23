@@ -192,7 +192,7 @@ const SIGN_AND_HEMISPHERE = "Geodessa refuses a sign and a hemisphere together; 
 const SUM = "Geodessa has no sums of angles";
 const SPACES = "Geodessa ignores spaces around components; GeographicLib refuses them";
 const SIXTY = "Geodessa's minutes and seconds must be below 60; GeographicLib takes 60.0 with a fraction";
-const NOT_A_NUMBER = "Geodessa reads no nan or inf";
+const NUMBER_WORDS = "Geodessa reads nan, inf, and infinity only, without trailing zeros or MSVC's 1.#INF forms";
 const LOOKALIKE = "a character Geodessa doesn't take as a mark, sign, or space";
 const PARSE = [
   // GeographicLib's documentation's legal examples.
@@ -236,8 +236,9 @@ const PARSE = [
   ["40 26 46", { as: "40:26:46" }], ["N 40", { as: "N40" }], ["40 N", { as: "40N" }],
   ["- 5", { as: "-5" }], ["40 : 30", { as: "40:30" }],
   // Numbers GeographicLib reads specially.
-  ["nan", { error: NOT_A_NUMBER }], ["NaN", { error: NOT_A_NUMBER }], ["inf", { error: NOT_A_NUMBER }],
-  ["-inf", { error: NOT_A_NUMBER }], ["+Infinity", { error: NOT_A_NUMBER }], "nanx", "in",
+  "nan", "NaN", "-nan", "inf", "-inf", "+Infinity", "INFINITY", "−inf", "nanx", "in", "infinit",
+  "infN", "N inf", "inf:0", ["inf0", { error: NUMBER_WORDS }], ["nan00", { error: NUMBER_WORDS }],
+  ["1.#INF", { error: NUMBER_WORDS }], ["1.#QNAN", { error: NUMBER_WORDS }],
   // Exponents and other letters.
   "1e5", "1E5", ["1.5e-3", { error: SUM }], "0x10", "12a", "a12", "12N5", "1,5",
   // Large, tiny, and long.
@@ -307,10 +308,14 @@ const PAIRS = [
   ["-79.982", "40.446"], ["79.982W", "40.446"], ["40.446", "79.982W"], ["40.446N", "79.982"],
   ["40N", "50S"], ["40E", "50W"], ["91", "0"], ["-90", "0"], ["90", "180"], ["0", "-180"],
   ["N40:26:46", "W79:58:56"], ["S33:52:07.68", "E151:12:33.48"], ["12.5", "-0"], ["-0", "12.5"],
-  ["N0", "W0"], ["E0", "S0"], ["90.0000001", "0"],
+  ["N0", "W0"], ["E0", "S0"], ["90.0000001", "0"], ["nan", "nan"], ["nan", "10"], ["10", "nan"],
+  ["inf", "10"], ["-inf", "10"],
 ];
 const LON_RANGE = "Geodessa reduces longitudes to [-180, 180], and refuses them outside [-540, 540), as GeographicLib's C++ DecodeLatLon does";
-const LON_PAIRS = [["10", "200"], ["10", "-200"], ["10", "539.5"], ["10", "540"], ["10", "-540"], ["10", "-541"]];
+const LON_PAIRS = [
+  ["10", "200"], ["10", "-200"], ["10", "539.5"], ["10", "540"], ["10", "-540"], ["10", "-541"],
+  ["10", "inf"], ["10", "-inf"],
+];
 
 function decodePair(a, b, lonFirst) {
   try {
@@ -321,13 +326,17 @@ function decodePair(a, b, lonFirst) {
   }
 }
 
-function pairCase(a, b, between, lonFirst, lonRange) {
+function pairCase(a, b, between, lonFirst) {
   const glib = decodePair(a, b, lonFirst);
   let expected = glib;
   let reason = "";
-  if (lonRange && glib.ok) {
-    expected = glib.lon >= -540 && glib.lon < 540 ? { ...glib, lon: angNormalize(glib.lon) } : { ok: false };
-    reason = `${LON_RANGE}: GeographicLib's JavaScript gives ${glib.lat}, ${glib.lon}`;
+  // NaN passes, as in GeographicLib's C++.
+  if (glib.ok && !Number.isNaN(glib.lon)) {
+    const inRange = glib.lon >= -540 && glib.lon < 540;
+    if (!inRange || angNormalize(glib.lon) !== glib.lon) {
+      expected = inRange ? { ...glib, lon: angNormalize(glib.lon) } : { ok: false };
+      reason = `${LON_RANGE}: GeographicLib's JavaScript gives ${glib.lat}, ${glib.lon}`;
+    }
   }
   const lat = expected.ok ? expected.lat : 0;
   const lon = expected.ok ? expected.lon : 0;
@@ -338,11 +347,11 @@ function pairCases() {
   const out = [];
   for (const [a, b] of PAIRS) {
     for (const lonFirst of [false, true]) {
-      out.push(pairCase(a, b, ", ", lonFirst, false));
-      out.push(pairCase(a, b, " ", lonFirst, false));
+      out.push(pairCase(a, b, ", ", lonFirst));
+      out.push(pairCase(a, b, " ", lonFirst));
     }
   }
-  for (const [a, b] of LON_PAIRS) out.push(pairCase(a, b, ", ", false, true));
+  for (const [a, b] of LON_PAIRS) out.push(pairCase(a, b, ", ", false));
   for (let i = 0; i < 40; i++) {
     const lat = (2 * random() - 1) * 90;
     const lon = (2 * random() - 1) * 180;
@@ -352,7 +361,7 @@ function pairCases() {
     const a = DMS.Encode(lat, trailing, prec, hemispheres ? DMS.LATITUDE : DMS.NONE);
     const b = DMS.Encode(lon, trailing, prec, hemispheres ? DMS.LONGITUDE : DMS.NONE);
     const swap = hemispheres && random() < 0.5;
-    out.push(pairCase(swap ? b : a, swap ? a : b, random() < 0.5 ? ", " : " ", random() < 0.5, false));
+    out.push(pairCase(swap ? b : a, swap ? a : b, random() < 0.5 ? ", " : " ", random() < 0.5));
   }
   return out;
 }

@@ -12,6 +12,8 @@ using System.Linq;
 var problems = File.ReadAllLines(args[0])
     .Where(line => line.Trim().Length > 0)
     .Select(line => line.Split(' ').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray())
+    // Geodessa takes points, which callers hold, so they're made once.
+    .Select(p => (new Geodessa.LatLon(p[0], p[1]), new Geodessa.LatLon(p[2], p[3])))
     .ToArray();
 double sampleSeconds = double.Parse(args[1], CultureInfo.InvariantCulture);
 int samples = int.Parse(args[2], CultureInfo.InvariantCulture);
@@ -20,7 +22,7 @@ var geod = Geodessa.GeodessaGlobal.Wgs84.Geodesic();
 double Pass()
 {
     double sum = 0;
-    foreach (var p in problems) sum += geod.Inverse(p[0], p[1], p[2], p[3]).S12;
+    foreach (var (a, b) in problems) sum += geod.Inverse(a, b).S12;
     return sum;
 }
 

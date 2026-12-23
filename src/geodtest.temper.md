@@ -55,24 +55,24 @@ that group is 2,000 m².
       for (let line of group.split("\n")) {
         if (line == "") { continue; }
         let v = line.split(" ");
-        let lat1 = v[0].toFloat64() orelse panic();
-        let lon1 = v[1].toFloat64() orelse panic();
+        let point1 = new LatLon(v[0].toFloat64() orelse panic(), v[1].toFloat64() orelse panic());
         let azi1 = v[2].toFloat64() orelse panic();
         let lat2 = v[3].toFloat64() orelse panic();
         let lon2 = v[4].toFloat64() orelse panic();
+        let point2 = new LatLon(lat2, lon2);
         let azi2 = v[5].toFloat64() orelse panic();
         let s12 = v[6].toFloat64() orelse panic();
         let m12 = v[8].toFloat64() orelse panic();
         let area = v[9].toFloat64() orelse panic();
         errors.count += 1;
-        let inv = geod.inverse(lat1, lon1, lat2, lon2);
+        let inv = geod.inverse(point1, point2);
         errors.inverseDistance = errors.inverseDistance.max((inv.s12 - s12).abs());
         errors.inverseAzimuth = errors.inverseAzimuth
           .max(azimuthError(inv.azi1, azi1, m12))
           .max(azimuthError(inv.azi2, azi2, m12));
-        let dir = geod.direct(lat1, lon1, azi1, s12);
-        let dlat = (dir.lat2 - lat2) * meters;
-        let dlon = angDiff(dir.lon2, lon2).s * meters * sincosd(lat2).c;
+        let dir = geod.direct(point1, azi1, s12);
+        let dlat = (dir.point2.lat - lat2) * meters;
+        let dlon = angDiff(dir.point2.lon, lon2).s * meters * sincosd(lat2).c;
         errors.directPosition = errors.directPosition.max(hypot(dlat, dlon));
         errors.directAzimuth = errors.directAzimuth.max(azimuthError(dir.azi2, azi2, m12));
         errors.reducedLength = errors.reducedLength.max((dir.m12 - m12).abs());

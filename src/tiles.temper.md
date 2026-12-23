@@ -25,24 +25,18 @@ Projected meters, or pixels.
 
 ## Tiles
 
-    export class TileBounds(
-      public south: Float64,
-      public west: Float64,
-      public north: Float64,
-      public east: Float64,
-    ) {}
+Tiles name themselves by x and y, in that order, as map URLs do
+(`zoom/x/y`), though points elsewhere are latitude first.
 
     export class Tile(public x: Int, public y: Int, public zoom: Int) {
 
 The tile's edges in degrees.
 
-      public bounds(): TileBounds {
+      public bounds(): LatLonBounds {
         let n = (1 << zoom).toFloat64();
-        new TileBounds(
-          tileLatitude(y.toFloat64() + 1.0, n),
-          x.toFloat64() / n * 360.0 - 180.0,
-          tileLatitude(y.toFloat64(), n),
-          (x.toFloat64() + 1.0) / n * 360.0 - 180.0,
+        new LatLonBounds(
+          new LatLon(tileLatitude(y.toFloat64() + 1.0, n), x.toFloat64() / n * 360.0 - 180.0),
+          new LatLon(tileLatitude(y.toFloat64(), n), (x.toFloat64() + 1.0) / n * 360.0 - 180.0),
         )
       }
 
@@ -115,9 +109,9 @@ map.
 
 A point's place on the map at a zoom: x and y in tiles, as fractions.
 
-    let tileFractions(latitude: Float64, longitude: Float64, n: Float64): MapPoint {
-      let x = (angNormalize(longitude) + 180.0) / 360.0 * n;
-      let y = (1.0 - mercatorY(latitude) / Float64.pi) / 2.0 * n;
+    let tileFractions(point: LatLon, n: Float64): MapPoint {
+      let x = (angNormalize(point.lon) + 180.0) / 360.0 * n;
+      let y = (1.0 - mercatorY(point.lat) / Float64.pi) / 2.0 * n;
       new MapPoint(x, y)
     }
 
@@ -125,13 +119,13 @@ The tile holding a point at `zoom` (0 to 30). Longitudes wrap, 180°
 going to the first column with -180°; latitudes past the map's edge go
 to its top or bottom row.
 
-    export let latLonToTile(latitude: Float64, longitude: Float64, zoom: Int): Tile throws GeodessaError {
+    export let latLonToTile(point: LatLon, zoom: Int): Tile throws GeodessaError {
       if (zoom < 0 || zoom > maxZoom) { throw new InvalidTile("zoom must be 0 to 30"); }
-      if (!isFinite(latitude) || !isFinite(longitude)) {
+      if (!isFinite(point.lat) || !isFinite(point.lon)) {
         throw new InvalidTile("latitude and longitude must be finite");
       }
       let size = 1 << zoom;
-      let f = tileFractions(latitude, longitude, size.toFloat64());
+      let f = tileFractions(point, size.toFloat64());
       var x = f.x.floor().toInt32Unsafe();
       if (x >= size) { x -= size; }
       let y = f.y.floor().max(0.0).min((size - 1).toFloat64()).toInt32Unsafe();
@@ -141,20 +135,21 @@ to its top or bottom row.
 A point's global pixel position at `zoom`, for tiles of `tileSize`
 pixels (256 by default): x from the antimeridian, y from the top.
 
-    export let latLonToPixel(latitude: Float64, longitude: Float64, zoom: Int, tileSize: Int = 256): MapPoint {
-      tileFractions(latitude, longitude, (1 << zoom).toFloat64() * tileSize.toFloat64())
+    export let latLonToPixel(point: LatLon, zoom: Int, tileSize: Int = 256): MapPoint {
+      tileFractions(point, (1 << zoom).toFloat64() * tileSize.toFloat64())
     }
 
 ## Projected meters
 
-EPSG:3857's x and y in meters, latitude clamped to the map.
+EPSG:3857's x and y in meters (x east, so the longitude's), latitude
+clamped to the map.
 
-    export let toWebMercator(latitude: Float64, longitude: Float64): MapPoint {
-      new MapPoint(webMercatorRadius * toRadians(longitude), webMercatorRadius * mercatorY(latitude))
+    export let toWebMercator(point: LatLon): MapPoint {
+      new MapPoint(webMercatorRadius * toRadians(point.lon), webMercatorRadius * mercatorY(point.lat))
     }
 
-    export let fromWebMercator(x: Float64, y: Float64): LatLon {
-      new LatLon(toDegrees((y / webMercatorRadius).sinh().atan()), toDegrees(x / webMercatorRadius))
+    export let fromWebMercator(point: MapPoint): LatLon {
+      new LatLon(toDegrees((point.y / webMercatorRadius).sinh().atan()), toDegrees(point.x / webMercatorRadius))
     }
 
 ## Tests
@@ -168,7 +163,7 @@ Geodessa's `atanh(sin φ)` path independently; quadkeys from Microsoft's
       (a - b).abs() <= tol
     }
 
-    let tileOf(lat: Float64, lon: Float64, zoom: Int): Tile { latLonToTile(lat, lon, zoom) orelse panic() }
+    let tileOf(lat: Float64, lon: Float64, zoom: Int): Tile { latLonToTile(new LatLon(lat, lon), zoom) orelse panic() }
 
     let same(t: Tile, x: Int, y: Int, zoom: Int): Boolean {
       t.x == x && t.y == y && t.zoom == zoom
@@ -206,9 +201,9 @@ Each case is a point, then x and y at zooms 1, 5, 10, 15, 18, and 30.
       assert(same(tileOf(-90.0, 180.0, 3), 0, 7, 3));
       assert(same(tileOf(89.0, 179.999, 2), 3, 0, 2));
       assert(same(tileOf(-85.06, 540.0, 4), 0, 15, 4));
-      var message = do { latLonToTile(0.0, 0.0, 31); "ok" } catch (e) { e.message };
+      var message = do { latLonToTile(new LatLon(0.0, 0.0), 31); "ok" } catch (e) { e.message };
       assert(message == "zoom must be 0 to 30") { message };
-      message = do { latLonToTile(NaN, 0.0, 3); "ok" } catch (e) { e.message };
+      message = do { latLonToTile(new LatLon(NaN, 0.0), 3); "ok" } catch (e) { e.message };
       assert(message == "latitude and longitude must be finite") { message };
     }
 
@@ -219,6 +214,7 @@ Each case is a point, then x and y at zooms 1, 5, 10, 15, 18, and 30.
       let l = new Tile(4093, 2723, 13).bounds();
       assert(near(l.south, 51.50874245880333, 1.0e-12) && near(l.north, 51.53608560178475, 1.0e-12));
       assert(l.west == -0.1318359375 && l.east == -0.087890625);
+      assert(l.southWest.lat == l.south && l.northEast.lon == l.east);
       let q = new Tile(1, 1, 1).bounds();
       assert(isZero(q.north) && q.west == 0.0 && q.east == 180.0);
       // Every point maps into its tile's bounds.
@@ -253,16 +249,17 @@ Each case is a point, then x and y at zooms 1, 5, 10, 15, 18, and 30.
     }
 
     test("EPSG:3857 meters and pixels") {
-      let m = toWebMercator(51.5074, -0.1278);
+      let london = new LatLon(51.5074, -0.1278);
+      let m = toWebMercator(london);
       assert(near(m.x, -14226.630923380362, 1.0e-7) && near(m.y, 6711542.475587636, 1.0e-7));
-      let s = toWebMercator(-33.8688, 151.2093);
+      let s = toWebMercator(new LatLon(-33.8688, 151.2093));
       assert(near(s.x, 16832542.27920734, 1.0e-7) && near(s.y, -4011198.6473075734, 1.0e-7));
-      let corner = toWebMercator(webMercatorMaxLatitude, 180.0);
+      let corner = toWebMercator(new LatLon(webMercatorMaxLatitude, 180.0));
       assert(near(corner.x, 20037508.342789244, 1.0e-7) && near(corner.y, 20037508.342789244, 1.0e-6));
-      let back = fromWebMercator(m.x, m.y);
-      assert(near(back.latitude, 51.5074, 1.0e-12) && near(back.longitude, -0.1278, 1.0e-12));
-      let px = latLonToPixel(51.5074, -0.1278, 10, 256);
+      let back = fromWebMercator(m);
+      assert(near(back.lat, 51.5074, 1.0e-12) && near(back.lon, -0.1278, 1.0e-12));
+      let px = latLonToPixel(london, 10, 256);
       assert(near(px.x, 130978.93888, 1.0e-6) && near(px.y, 87169.57060054864, 1.0e-6));
-      let px2 = latLonToPixel(-33.8688, 151.2093, 3, 512);
+      let px2 = latLonToPixel(new LatLon(-33.8688, 151.2093), 3, 512);
       assert(near(px2.x, 3768.4258133333333, 1.0e-8) && near(px2.y, 2457.9778619751473, 1.0e-8));
     }

@@ -23,31 +23,34 @@ In Temper:
 
 ```temper
 let geod = wgs84.geodesic();
+let jfk = new LatLon(40.6, -73.8);
+let cdg = new LatLon(49.01666667, 2.55);
 
 // JFK to Paris CDG: the distance and both azimuths.
-let r = geod.inverse(40.6, -73.8, 49.01666667, 2.55);
+let r = geod.inverse(jfk, cdg);
 r.s12;    // 5853226.255… m
 r.azi1;   // 53.47022…°, clockwise from north
 r.azi2;   // 111.59367…°, on arrival
 
-// Where 5,850 km at 53.5° leads.
-let d = geod.direct(40.63972222, -73.77888889, 53.5, 5850.0e3);
-d.lat2;   // 49.01467…
-d.lon2;   // 2.56106…
+// Where 5,850 km at 53.5° leads: a point, ready to pass on.
+let d = geod.direct(new LatLon(40.63972222, -73.77888889), 53.5, 5850.0e3);
+d.point2; // 49.01467…, 2.56106…
+geod.inverse(d.point2, cdg).s12;  // 839.13… m, still to go
 
 // Wellington to Salamanca, where Vincenty's method doesn't converge.
-geod.inverse(-(41.0 + 19.0 / 60.0), 174.0 + 49.0 / 60.0, 40.0 + 58.0 / 60.0, -5.5).s12;
+let wellington = new LatLon(-(41.0 + 19.0 / 60.0), 174.0 + 49.0 / 60.0);
+geod.inverse(wellington, new LatLon(40.0 + 58.0 / 60.0, -5.5)).s12;
 // 19960543.857… m
 
 // Five evenly spaced points along the way, ends included.
-geod.waypoints(40.6, -73.8, 49.01666667, 2.55, 5);
+geod.waypoints(jfk, cdg, 5);
 
 // Mars, and a local frame there: azimuth, elevation, and range.
-let frame = iauMars.localFrame(18.65, 226.2, 0.0);
-frame.toAer(18.7, 226.3, 1000.0);
+let frame = iauMars.localFrame(new GeodeticPoint(18.65, 226.2, 0.0));
+frame.toAer(new GeodeticPoint(18.7, 226.3, 1000.0));
 
 // The sphere formulas, for comparison: up to about 0.5% off.
-sphereEarth.distance(40.6, -73.8, 49.01666667, 2.55);
+sphereEarth.distance(jfk, cdg);
 
 // A polygon's area, any size, poles and antimeridian included:
 // counterclockwise is positive.
@@ -56,7 +59,7 @@ geod.polygonArea([new LatLon(89.0, 0.0), new LatLon(89.0, 90.0),
 // 24952305678.… m²
 
 // The constant-heading (rhumb) line instead: longer, one azimuth.
-let rh = wgs84.rhumb().inverse(40.6, -73.8, 49.01666667, 2.55);
+let rh = wgs84.rhumb().inverse(jfk, cdg);
 rh.azi12;  // 81.17394…°
 rh.s12;    // 6095917.16… m
 
@@ -65,11 +68,17 @@ formatLatitude(40.446195, dmsSeconds, 1);   // "40°26′46.3″N"
 parseLatLon("N40 26.767 W79 58.933");       // 40.44611…, -79.98221…
 
 // Geohashes and map tiles.
-geohashEncode(57.64911, 10.40744, 11);       // "u4pruydqqvj"
-latLonToTile(51.5074, -0.1278, 15).quadkey(); // "031313131130100"
+geohashEncode(new LatLon(57.64911, 10.40744), 11);        // "u4pruydqqvj"
+latLonToTile(new LatLon(51.5074, -0.1278), 15).quadkey(); // "031313131130100"
 ```
 
-Latitude always comes first, in degrees, and lengths are in meters.
+Points are objects, `LatLon` (or `GeodeticPoint`, with a height),
+never loose numbers, so latitude and longitude can't trade places, and
+results hold points too, ready to pass on. Inside a point, and in
+coordinate strings without hemisphere letters (`parseLatLon`), latitude
+comes first; longitude comes first only where a format says so:
+`parseLonLat`, and tiles' x and y. Angles are in degrees, and lengths
+in meters.
 Parsing and other bad input throw a `GeodessaError` with a message (and,
 for coordinate strings, the position of the problem).
 `Ellipsoid.fromFlattening(a, f)`, `Ellipsoid.fromAxes(a, b)`, and
@@ -151,9 +160,9 @@ where the report gives spheres. See
 - **Coordinate strings** against GeographicLib's own DMS code (its
   JavaScript package, MIT), by `scripts/js/dms.mjs`: about 1,100
   angles formatted (every kind, style, and precision, exact ties,
-  carries, signed zeros, and tiny and huge values), 320 strings and 126
-  pairs parsed, with Geodessa's deliberate differences marked and
-  explained.
+  carries, signed zeros, and tiny and huge values), 333 strings and 148
+  pairs parsed (NaN and infinities among them), with Geodessa's
+  deliberate differences marked and explained.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development

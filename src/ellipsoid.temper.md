@@ -47,19 +47,19 @@ An ellipsoid that can't be: a radius that isn't finite and positive.
         this.meanRadius = (2.0 * a + b) / 3.0;
       }
 
-      /** Geodetic latitude and longitude in degrees, and height in meters, to ECEF. */
-      public toEcef(latitude: Float64, longitude: Float64, height: Float64): Ecef {
-        geodeticToEcef(this, latitude, longitude, height)
+      /** A geodetic point (latitude and longitude in degrees, height in meters) to ECEF. */
+      public toEcef(point: GeodeticPoint): Ecef {
+        geodeticToEcef(this, point.latitude, point.longitude, point.height)
       }
 
-      /** ECEF to geodetic latitude, longitude, and height. */
-      public fromEcef(x: Float64, y: Float64, z: Float64): GeodeticPoint {
-        ecefToGeodetic(this, x, y, z)
+      /** An ECEF point to geodetic latitude, longitude, and height. */
+      public fromEcef(point: Ecef): GeodeticPoint {
+        ecefToGeodetic(this, point.x, point.y, point.z)
       }
 
       /** The local tangent plane (ENU, NED, AER) at a point. */
-      public localFrame(latitude: Float64, longitude: Float64, height: Float64): LocalFrame {
-        new LocalFrame(this, latitude, longitude, height)
+      public localFrame(origin: GeodeticPoint): LocalFrame {
+        new LocalFrame(this, origin)
       }
 
       /** Geodesics on this ellipsoid. */

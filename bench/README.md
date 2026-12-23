@@ -33,7 +33,9 @@ each library's samples (5 of half a second by default).
 ## How
 
 The inputs, written to `build/inputs.txt`, are 1,000 pairs of points
-uniform on the sphere, from a fixed seed. A worker,
+uniform on the sphere, from a fixed seed. Geodessa takes points as
+`LatLon` objects, which callers already hold, so its workers make them
+once, before timing. A worker,
 `WORKER INPUTS SAMPLE_SECONDS SAMPLES`, runs each of its libraries on
 all of them once for a checksum (the sum of the distances, which must
 agree everywhere), warms up for a second where there's a JIT, then

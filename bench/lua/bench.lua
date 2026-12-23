@@ -8,14 +8,16 @@
 
 package.path = "../../temper.out/lua/?/init.lua;../../temper.out/lua/?.lua;" .. package.path
 
-local wgs84 = require("geodessa").wgs84
+local geodessa = require("geodessa")
+local wgs84, LatLon = geodessa.wgs84, geodessa.LatLon
 
 local inputs, sampleSeconds, samples = arg[1], tonumber(arg[2]), tonumber(arg[3])
 local problems = {}
 for line in io.lines(inputs) do
   local p = {}
   for x in string.gmatch(line, "%S+") do p[#p + 1] = tonumber(x) end
-  if #p == 4 then problems[#problems + 1] = p end
+  -- Geodessa takes points, which callers hold, so they're made once.
+  if #p == 4 then problems[#problems + 1] = { LatLon(p[1], p[2]), LatLon(p[3], p[4]) } end
 end
 
 local geod = wgs84:geodesic()
@@ -24,7 +26,7 @@ local function pass()
   local sum = 0.0
   for i = 1, #problems do
     local p = problems[i]
-    sum = sum + geod:inverse(p[1], p[2], p[3], p[4]).s12
+    sum = sum + geod:inverse(p[1], p[2]).s12
   end
   return sum
 end
