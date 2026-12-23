@@ -1,0 +1,17 @@
+[package]
+name = "geodessa-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Times Geodessa's Rust; see ../README.md."
+
+# Its own workspace, apart from any other.
+[workspace]
+
+[dependencies]
+# Built by `temper build -b rust` at the repo's top.
+geodessa = { path = "../../temper.out/rust/geodessa" }
+
+[[bin]]
+name = "bench"
+path = "src/main.rs"

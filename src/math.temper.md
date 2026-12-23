@@ -222,19 +222,31 @@ Unlike IEEE's `remainder`, a tie keeps the sign of `x`.
 
 ## Angles in degrees
 
-The remainder of `x` by 360, in [-180, 180] (IEEE's `remainder`, with
-±180 kept as given). Exact for |x| below about 10¹³ degrees, where
-the quotient times 360 is still exact; beyond that a degree is far below
-an ulp anyway.
+The remainder of `x` by 360, in [-180, 180], exact, as IEEE's
+`remainder` is: ±180 is kept as given, other halfway cases give -180,
+and a zero keeps the sign of `x`. Below 10¹³ degrees the quotient times
+360 is exact; above, 360 times powers of two come off instead, each
+subtraction exact (Sterbenz), as `fmod` does.
 
     export let remainder360(x: Float64): Float64 {
       if (!isFinite(x)) { return NaN; }
       if (x.abs() <= 180.0) { return x; }
-      let q = roundHalfUp(x / 360.0);
-      var r = x - q * 360.0;
+      var r = if (x.abs() < 1.0e13) { x - roundHalfUp(x / 360.0) * 360.0 } else { fmod360(x) };
       if (r > 180.0) { r -= 360.0; }
       if (r < -180.0) { r += 360.0; }
-      r
+      if (r == 180.0) { r = -180.0; }
+      if (isZero(r)) { copySign(0.0, x) } else { r }
+    }
+
+    let fmod360(x: Float64): Float64 {
+      var r = x.abs();
+      var d = 360.0;
+      while (d * 2.0 <= r) { d *= 2.0; }
+      while (d >= 360.0) {
+        if (r >= d) { r -= d; }
+        d /= 2.0;
+      }
+      copySign(r, x)
     }
 
 An angle reduced to [-180, 180]: 180 keeps its sign, so -180 stays
@@ -419,6 +431,12 @@ that must come out exact.
       assert(angNormalize(-540.0) == -180.0);
       assert(angNormalize(360.0) == 0.0);
       assert(angNormalize(1.0e10 + 0.5) == -79.5);
+      // Zeros keep the sign of x, and huge angles are reduced exactly.
+      assert(signBit(remainder360(-360.0)) && !signBit(remainder360(720.0)));
+      assert(remainder360(1.2345678901234567e20) == 24.0);
+      assert(remainder360(-1.0e22) == 80.0);
+      assert(isZero(remainder360(1.0e300)));
+      assert(remainder360(9.0e15 + 180.0) == -180.0);
     }
 
     test("sincosd is exact at multiples of 90") {

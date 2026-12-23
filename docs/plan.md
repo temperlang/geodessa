@@ -91,12 +91,12 @@ Left to do:
   that; or more series terms.
 - **Speed:** the port computes every output every time; a mask of
   wanted outputs, as GeographicLib has, and fixed-size coefficient
-  storage instead of list builders, would cut work. A first rough
-  measure (2026-12-23, through `temper test`, so test builds): Python
-  about 2,000 inverse problems a second against geographiclib's
-  5,000 to 10,000 (Temper's Python calls a helper for each float
-  division and comparison), Lua about 3,000, JavaScript 50,000, Java
-  100,000. Proper benchmarks come with the site.
+  storage instead of list builders, would cut work. Optimized builds
+  ([benchmarks.md](benchmarks.md)): about a quarter of
+  geographiclib-geodesic's speed in JavaScript and a third of
+  geographiclib's in Python; C++ and Java about 300,000 inverse
+  problems a second. Benchmarks against more languages' libraries
+  come with the site.
 
 ## Later phases
 

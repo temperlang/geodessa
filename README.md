@@ -147,7 +147,13 @@ where the report gives spheres. See
   `scripts/geohash.py` (bounds and neighbors too), with Wikipedia's and
   Redis's published examples.
 - **Tiles** from the OpenStreetMap wiki's formula and Microsoft's
-  quadkey example; coordinate strings by GeographicLib's DMS rules.
+  quadkey example.
+- **Coordinate strings** against GeographicLib's own DMS code (its
+  JavaScript package, MIT), by `scripts/js/dms.mjs`: about 1,100
+  angles formatted (every kind, style, and precision, exact ties,
+  carries, signed zeros, and tiny and huge values), 320 strings and 126
+  pairs parsed, with Geodessa's deliberate differences marked and
+  explained.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
@@ -171,10 +177,13 @@ doi:10.5281/zenodo.32156):
     uv run scripts/bodies.py
     uv run scripts/rhumb.py
     uv run scripts/geohash.py
+    npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
 The repo's uv project (`pyproject.toml`) holds the scripts'
 development dependencies: GeographicLib's Python package, only as a
-reference to compare against, never a dependency of the library.
+reference to compare against, never a dependency of the library;
+`scripts/js/` holds its JavaScript DMS package likewise, and
+[bench/](bench/README.md) the speed comparisons.
 
 Source files in `src/` are literate Markdown: `math.temper.md` has the
 math helpers, `ellipsoid.temper.md` the ellipsoids, `frames.temper.md`

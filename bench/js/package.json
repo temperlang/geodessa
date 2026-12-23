@@ -1,0 +1,11 @@
+{
+  "name": "geodessa-bench",
+  "private": true,
+  "type": "module",
+  "description": "Times Geodessa against geographiclib-geodesic; see ../README.md. Dev only.",
+  "dependencies": {
+    "@temperlang/core": "file:../../temper.out/js/temper-core",
+    "geodessa": "file:../../temper.out/js/geodessa",
+    "geographiclib-geodesic": "2.2.0"
+  }
+}

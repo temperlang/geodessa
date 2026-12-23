@@ -17,7 +17,9 @@ and three, azimuths three digits in [0, 360) (so 359.9999° to no
 decimals is `360°`, as GeographicLib gives); other angles a leading
 `-` when negative. Negative zero counts as negative, as GeographicLib
 counts it. Unlike GeographicLib, longitudes are reduced to [-180, 180]
-first, and decimal degrees get a degree mark in the marked styles.
+first. Decimal degrees get a degree mark in the marked styles, as in
+GeographicLib's JavaScript. Every digit is exact, of any double: from
+10²¹ up, GeographicLib's JavaScript writes an exponent instead.
 
     export class DmsStyle(
       public degree: String,
@@ -105,17 +107,19 @@ seconds.
     }
 
 A nonnegative `x` rounded to `prec` decimals: the whole part, and the
-decimals as digits. Exact: `x * 10^prec` is split into its rounded
-product and the product's error (Dekker's two-product), so halfway
-cases are told apart from near misses, and ties go to even.
+decimals as digits. Exact: the whole part comes off first, exactly, so
+the fraction times `10^prec` stays below 2^53, and that product is
+split into its rounded value and its error (Dekker's two-product), so
+halfway cases are told apart from near misses, and ties go to even.
 
     class Fixed(public whole: Float64, public fraction: String) {}
 
     let roundFixed(x: Float64, prec: Int): Fixed {
       var p10 = 1.0;
       for (var k = 0; k < prec; k += 1) { p10 *= 10.0; }
-      let p = x * p10;
-      let e = productError(x, p10, p);
+      let w = x.floor();
+      let p = (x - w) * p10;
+      let e = productError(x - w, p10, p);
       var n = p.floor();
       let f = p - n;
       var up = false;
@@ -123,11 +127,13 @@ cases are told apart from near misses, and ties go to even.
         up = true;
       } else if (f >= 0.25) {
         let t = (f - 0.5) + e;
-        up = t > 0.0 || (isZero(t) && (n % 2.0) == 1.0);
+        let last = if (prec > 0) { n } else { w };
+        up = t > 0.0 || (isZero(t) && last % 2.0 == 1.0);
       }
       if (up) { n += 1.0; }
-      let whole = (n / p10).floor();
-      new Fixed(whole, if (prec > 0) { padded(n - whole * p10, prec) } else { "" })
+      // A carry into the whole part.
+      if (n == p10) { return new Fixed(w + 1.0, if (prec > 0) { padded(0.0, prec) } else { "" }); }
+      new Fixed(w, if (prec > 0) { padded(n, prec) } else { "" })
     }
 
 `a * b - p` exactly, for `p = a * b` rounded, by Dekker's splitting.
@@ -144,11 +150,44 @@ cases are told apart from near misses, and ties go to even.
 
     let digitText = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-A whole number below 2^53, in decimal, zero-filled to `width` digits.
+A whole number, in decimal, zero-filled to `width` digits. Every
+digit is exact: from 2^53 up, where a double is `m * 2^k` for a whole
+`m` below 2^53, `m` is doubled `k` times in base-10⁷ limbs.
 
     let padded(n: Float64, width: Int): String {
       let digits = new ListBuilder<String>();
       var m = n;
+      if (m >= 9007199254740992.0) {
+        var k = 0;
+        while (m >= 9007199254740992.0) {
+          m /= 2.0;
+          k += 1;
+        }
+        let limbs = new ListBuilder<Float64>();
+        while (m >= 1.0) {
+          let r = m % 1.0e7;
+          limbs.add(r);
+          m = (m - r) / 1.0e7;
+        }
+        for (var j = 0; j < k; j += 1) {
+          var carry = 0.0;
+          for (var i = 0; i < limbs.length; i += 1) {
+            let v = limbs[i] * 2.0 + carry;
+            carry = if (v >= 1.0e7) { 1.0 } else { 0.0 };
+            limbs.set(i, v - carry * 1.0e7);
+          }
+          if (carry > 0.0) { limbs.add(carry); }
+        }
+        for (var i = 0; i < limbs.length; i += 1) {
+          var limb = limbs[i];
+          for (var d = 0; d < 7; d += 1) {
+            let q = (limb / 10.0).floor();
+            digits.add(digitText[(limb - q * 10.0).toInt32Unsafe()]);
+            limb = q;
+          }
+        }
+        while (digits.length > 1 && digits[digits.length - 1] == "0") { digits.removeLast(); }
+      }
       while (m >= 1.0) {
         let q = (m / 10.0).floor();
         digits.add(digitText[(m - q * 10.0).toInt32Unsafe()]);
@@ -181,7 +220,12 @@ components are ignored.
 
 Stricter than GeographicLib: a sign and a hemisphere together are an
 error (GeographicLib multiplies them), marks must come in order, and
-there are no exponents or sums of angles. Errors are an
+there are no exponents or sums of angles. Nor are there `nan` or
+`inf`, minutes or seconds of `60.0` (GeographicLib takes 60 with a
+fraction, though not without), or GeographicLib's rarer lookalikes
+(`` ` ``, `ʹ`, `ˊ`, `ˋ`, `‛`, `ʺ`, `‟`, `′′`, `—`, `➕`, `➖`, and the
+figure, hair, and zero-width spaces). Spaces between components are
+more lenient: GeographicLib refuses them. Errors are an
 `InvalidCoordinate` with the position of the problem, counting code
 points from 0.
 
@@ -265,6 +309,8 @@ points, packed as `unit + 3 * length`, or -1.
       // 0 unknown, 1 marks, 2 colons.
       var mode = 0;
       var fractionAt = -1;
+      // Just past a colon that no number has followed yet, or -1.
+      var colonAt = -1;
       while (true) {
         while (i < end && isSpace(cps[i])) { i += 1; }
         if (i == end || hemisphereOf(cps[i]) != "") { break; }
@@ -323,8 +369,12 @@ points, packed as `unit + 3 * length`, or -1.
           if (mode == 1) { try fail("unexpected character", i); }
           mode = 2;
           i += 1;
+          colonAt = i;
+        } else {
+          colonAt = -1;
         }
       }
+      if (colonAt >= 0) { try fail("missing number", colonAt); }
       if (count == 0) { try fail("missing number", i); }
       if (i < end && hemisphereOf(cps[i]) != "") {
         if (hemisphere != "") { try fail("more than one hemisphere", i); }
@@ -416,7 +466,7 @@ second part, or -1 if it can't tell.
           return starts[k + 1];
         }
       }
-      -1
+      if (count == 2) { starts[1] } else { -1 }
     }
 
 ## Tests
@@ -475,6 +525,10 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
       // Precision is capped where a double runs out of digits.
       assert(formatAngle(1.0 / 3.0, dmsDegrees, 20) == "0.333333333333333°");
       assert(formatAngle(1.0 / 3.0, dmsSeconds, 20) == "0°20′00.00000000000″");
+      // Every digit is exact, at the cap and for large values.
+      assert(formatLatitude(40.446195, dmsDegrees, 20) == "40.446195000000003°N");
+      assert(formatAngle(1.2345678901234567e20, dmsDegrees, 0) == "123456789012345667584°");
+      assert(formatAngle(-1.0e22, dmsMinutes, 1) == "-10000000000000000000000°00.0′");
       // Negative zero keeps its sign, as GeographicLib's does.
       assert(formatLatitude(-0.0, dmsDegrees, 0) == "00°S");
     }
@@ -517,6 +571,8 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
       assert(parseError("1:2:3:4") == "too many components at 6");
       assert(parseError("--5") == "unexpected character at 1");
       assert(parseError("N") == "missing number at 1");
+      assert(parseError("4:5:") == "missing number at 4");
+      assert(parseError("4:5: N") == "missing number at 4");
     }
 
     test("parse pairs: order, hemispheres, ranges") {
@@ -534,6 +590,8 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
       assert(p.latitude == 40.446 && p.longitude == -79.982);
       // One letter is enough to place both.
       p = parseLatLon("79.982W 40.446") orelse panic();
+      assert(p.latitude == 40.446 && p.longitude == -79.982);
+      p = parseLatLon("40.446 79.982W") orelse panic();
       assert(p.latitude == 40.446 && p.longitude == -79.982);
       // Longitudes are reduced to [-180, 180].
       assert((parseLatLon("10, 200") orelse panic()).longitude == -160.0);
@@ -562,4 +620,90 @@ zero fill, hemispheres), and parsing as `DMS::Decode` and
         let back = parseLatLon(pair) orelse panic();
         assert(near(back.latitude, lat, 1.0e-8) && near(back.longitude, v, 1.0e-8)) { pair }
       }
+    }
+
+### Against GeographicLib's own code
+
+`dms-cases.temper.md`, generated from GeographicLib's JavaScript DMS:
+every formatted string must match exactly, and every parsed value to
+within two ulps (GeographicLib sums the components in another
+order), with the deliberate differences noted in the cases.
+
+    let glibMarks = new DmsStyle("°", "'", "\"", "");
+    let caseStyles = [glibMarks, unicodeMarks, asciiMarks, colons];
+
+    let formatCase(c: DmsFormatCase): String {
+      let style = caseStyles[c.style];
+      if (c.kind == 1) {
+        formatLatitude(c.value, c.trailing, c.precision, style)
+      } else if (c.kind == 2) {
+        formatLongitude(c.value, c.trailing, c.precision, style)
+      } else if (c.kind == 3) {
+        formatAzimuth(c.value, c.trailing, c.precision, style)
+      } else {
+        formatAngle(c.value, c.trailing, c.precision, style)
+      }
+    }
+
+    let hemisphereKind(h: String): String {
+      if (h == "N" || h == "S") { "lat" } else if (h == "E" || h == "W") { "lon" } else { "" }
+    }
+
+    let sameAngle(a: Float64, b: Float64): Boolean {
+      if (isZero(b)) { a == b && signBit(a) == signBit(b) } else { near(a, b, 4.5e-16 * b.abs()) }
+    }
+
+The first failures, for an assertion's message.
+
+    let summary(failures: List<String>): String {
+      let n = failures.length;
+      let shown = failures.slice(0, n.min(20)).join("; ") { (s: String): String => s };
+      "${n.toString()} failed: ${shown}"
+    }
+
+    test("format: as GeographicLib's DMS") {
+      let failures = new ListBuilder<String>();
+      for (let c of dmsFormatCases) {
+        let got = formatCase(c);
+        if (got != c.expected) {
+          failures.add("${c.kind.toString()} ${c.value.toString()} ${c.trailing.toString()} ${c.precision.toString()} ${c.style.toString()}: ${got}, not ${c.expected}");
+        }
+      }
+      assert(failures.length == 0) { summary(failures.toList()) }
+    }
+
+    test("parse: as GeographicLib's DMS") {
+      let failures = new ListBuilder<String>();
+      for (let c of dmsParseCases) {
+        let got = do {
+          let a = parseAngle(c.text);
+          if (!c.ok) {
+            "${a.degrees.toString()}, not an error"
+          } else if (!sameAngle(a.degrees, c.degrees) || hemisphereKind(a.hemisphere) != c.hemisphere) {
+            "${a.degrees.toString()} ${a.hemisphere}, not ${c.degrees.toString()} ${c.hemisphere}"
+          } else { "" }
+        } catch (e) {
+          if (c.ok) { "an error, not ${c.degrees.toString()}" } else { "" }
+        };
+        if (got != "") { failures.add("[${c.text}]: ${got}"); }
+      }
+      assert(failures.length == 0) { summary(failures.toList()) }
+    }
+
+    test("parse pairs: as GeographicLib's DMS") {
+      let failures = new ListBuilder<String>();
+      for (let c of dmsPairCases) {
+        let got = do {
+          let p = if (c.lonFirst) { parseLonLat(c.text) } else { parseLatLon(c.text) };
+          if (!c.ok) {
+            "${p.latitude.toString()} ${p.longitude.toString()}, not an error"
+          } else if (!sameAngle(p.latitude, c.latitude) || !sameAngle(p.longitude, c.longitude)) {
+            "${p.latitude.toString()} ${p.longitude.toString()}, not ${c.latitude.toString()} ${c.longitude.toString()}"
+          } else { "" }
+        } catch (e) {
+          if (c.ok) { "an error" } else { "" }
+        };
+        if (got != "") { failures.add("[${c.text}] ${c.lonFirst.toString()}: ${got}"); }
+      }
+      assert(failures.length == 0) { summary(failures.toList()) }
     }

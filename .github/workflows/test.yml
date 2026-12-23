@@ -167,9 +167,9 @@ jobs:
           temper test -b lua
 
   # src/*-cases.temper.md are generated, from
-  # tests/geodtest/GeodTest-sample.dat, by numerical integration, and by
-  # an independent geohash implementation; regenerating them must change
-  # nothing.
+  # tests/geodtest/GeodTest-sample.dat, by numerical integration, by an
+  # independent geohash implementation, and by GeographicLib's
+  # JavaScript DMS; regenerating them must change nothing.
   generated:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -178,12 +178,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # GeographicLib's JavaScript DMS, for the coordinate string cases.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
       - name: Regenerate the test cases
         run: |
           uv run --python 3.11 scripts/geodtest.py
           uv run --python 3.11 scripts/bodies.py
           uv run --python 3.11 scripts/rhumb.py
           uv run --python 3.11 scripts/geohash.py
+          npm ci --prefix scripts/js --no-audit --no-fund
+          node scripts/js/dms.mjs
           git status --porcelain --untracked-files=all
           git diff --exit-code
           test -z "$(git status --porcelain --untracked-files=all)"

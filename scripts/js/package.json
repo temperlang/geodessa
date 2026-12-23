@@ -1,0 +1,9 @@
+{
+  "name": "geodessa-js-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Geodessa's JavaScript scripts, which generate test cases from GeographicLib's DMS; not the library, which is Temper. Dev only.",
+  "devDependencies": {
+    "geographiclib-dms": "2.2.0"
+  }
+}
