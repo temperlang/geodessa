@@ -28,6 +28,30 @@ range is the lowest and highest round median over both runs.
 Every library gives the same checksum, so the same distances to 10⁻⁶
 relative.
 
+## Output masks
+
+Asking only for the outputs needed (`Geodesic.withOutputs`) saves what
+the others cost. 2026-12-30, Python 3.12 and Node.js 24, each mode timed
+in turn within one process, 0.3 s at a time, 8 to 10 rounds; medians
+per second, with the full result's beside them:
+
+| Language | Problem | Every output | Asked for | Speedup |
+|---|---|---:|---:|---:|
+| Python | inverse, distance and azimuths | 2,850 | 3,040–3,240 | about 10% |
+| Python | inverse, distance alone | 2,850 | 3,100–3,410 | about 15% |
+| Python | direct, the point alone | 8,000–8,600 | 10,700–12,300 | about 40% |
+| JavaScript | inverse, distance and azimuths | 74,500 | 80,800 | about 8% |
+| JavaScript | direct, the point alone | 148,000 | 193,000 | about 30% |
+
+The inverse problem gains least: its Newton iterations need the
+reduced length's series anyway, so a mask saves only the last of them
+and the area, as in GeographicLib, whose own default outputs are
+about 15% faster than all of them in Python. The direct problem and
+lines skip those series from the start. Polygons ask for lengths and
+areas only. The full result is as fast as before (back to back with
+the previous commit, within the noise). `scripts/bench.py` now times
+`geodessa (distance and azimuths)` too, in Python and JavaScript.
+
 ## What it means
 
 - Against GeographicLib's own code in the same language, Geodessa is
@@ -35,8 +59,9 @@ relative.
   Where its time goes, by a JavaScript profile: Temper's checked list
   reads and float comparisons, and garbage from building the series
   coefficient lists afresh on each call, rather than the arithmetic.
-  The plan's speed items (fixed-size coefficient storage, a mask of
-  wanted outputs) target exactly that.
+  The plan's other speed item, fixed-size coefficient storage, targets
+  that. Asking only for the outputs needed helps less: about 10% for
+  inverse problems.
 - C++ and Java are fastest; Rust and C# are about a third of them,
   which points at the generated code's allocation and reference
   counting more than the languages.

@@ -51,7 +51,8 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
 - Karney's geodesics: inverse, direct, lines, arc positions, waypoints,
   reduced length, geodesic scales, and area under a geodesic, with a
   1,000-geodesic sample of Karney's test set and GeographicLib's own
-  regression cases, plus reference geodesics on other bodies.
+  regression cases, plus reference geodesics on other bodies; a mask
+  of wanted outputs, as GeographicLib's, which polygons use too.
 - Polygons (`polygon.temper.md`): GeographicLib's `PolygonArea`, point
   by point or edge by edge, tentative points and edges, reversed and
   unsigned areas, polylines; all of its Planimeter cases.
@@ -64,7 +65,10 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   (correct rounding, carries, zero fill, hemispheres; Unicode, ASCII,
   and colon styles) and parsing (marks and their Unicode lookalikes,
   colons, spaces, signs, hemispheres, error positions), and lat/lon
-  pairs whose order is named by the function or the letters.
+  pairs whose order is named by the function or the letters. ISO 6709
+  strings (`iso6709.temper.md`), both ways: degrees, minutes, or
+  seconds, heights, and CRSs, strict but for a missing `/` and a
+  height without a CRS, both common.
 - Geohash (`geohash.temper.md`): encode, decode to bounds, neighbors,
   exact on every backend; vectors from an independent implementation.
 - Web Mercator (`tiles.temper.md`): tiles, pixels, bounds, quadkeys,
@@ -82,9 +86,9 @@ Left to do:
 
 - **Rhumb areas and rhumb polygons** (GeographicLib's `S12` for rhumb
   lines, and `PolygonArea` over rhumb edges).
-- **Coordinate strings:** ISO 6709 (`+40.446-079.982/`), and checking
-  the DMS rules against GeographicLib's own DMS tests (its JavaScript
-  package, geographiclib-dms, MIT, would need approval to fetch).
+- **Coordinate strings:** checking the DMS rules against
+  GeographicLib's own DMS tests (its JavaScript package,
+  geographiclib-dms, MIT, would need approval to fetch).
 - **Geohash:** Redis's 52-bit integer form, covering a box with cells,
   and cross-checks against more implementations.
 - **Site:** built: a live globe (geodesic, rhumb line, and sphere
@@ -98,9 +102,10 @@ Left to do:
   beyond (about 0.6 mm on Jupiter and 1 cm on Saturn in the tests).
   GeographicLib's `GeodesicExact`, with elliptic integrals, would fix
   that; or more series terms.
-- **Speed:** the port computes every output every time; a mask of
-  wanted outputs, as GeographicLib has, and fixed-size coefficient
-  storage instead of list builders, would cut work. Optimized builds
+- **Speed:** fixed-size coefficient storage instead of list builders
+  would cut work (the mask of wanted outputs is built: about 10%
+  faster inverse problems and 30 to 40% faster direct ones when only
+  some outputs are needed). Optimized builds
   ([benchmarks.md](benchmarks.md)): about a quarter of
   geographiclib-geodesic's speed in JavaScript and a third of
   geographiclib's in Python; C++ and Java about 300,000 inverse

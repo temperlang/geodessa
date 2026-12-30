@@ -75,14 +75,23 @@ precision.
         angle = if (lt0(angle)) { angle + 360.0 } else { 0.0 + angle };
       }
       let negative = signBit(angle);
-      let a = angle.abs();
+      let width = if (kind == 0) { 1 } else { 1 + kind.min(2) };
+      let out = new StringBuilder();
+      if (kind == 0 && negative) { out.append("-"); }
+      writeDms(out, angle.abs(), trailing, prec, width, style);
+      if (kind == 1) { out.append(if (negative) { "S" } else { "N" }); }
+      if (kind == 2) { out.append(if (negative) { "W" } else { "E" }); }
+      out.toString()
+    }
+
+The digits and marks of a nonnegative angle, its whole degrees
+zero-filled to `width`.
+
+    let writeDms(out: StringBuilder, a: Float64, trailing: Int, prec: Int, width: Int, style: DmsStyle): Void {
       let scale = if (trailing == 2) { 3600.0 } else if (trailing == 1) { 60.0 } else { 1.0 };
       let idegree = if (trailing == 0) { 0.0 } else { a.floor() };
       let r = roundFixed((a - idegree) * scale, prec);
       let frac = if (prec > 0) { ".${r.fraction}" } else { "" };
-      let width = if (kind == 0) { 1 } else { 1 + kind.min(2) };
-      let out = new StringBuilder();
-      if (kind == 0 && negative) { out.append("-"); }
       let marks = style.separator == "";
       if (trailing == 0) {
         out.append(padded(r.whole, width));
@@ -108,9 +117,6 @@ precision.
           out.append(style.minute);
         }
       }
-      if (kind == 1) { out.append(if (negative) { "S" } else { "N" }); }
-      if (kind == 2) { out.append(if (negative) { "W" } else { "E" }); }
-      out.toString()
     }
 
 A nonnegative `x` rounded to `prec` decimals: the whole part, and the

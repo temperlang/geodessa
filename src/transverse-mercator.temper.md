@@ -9,7 +9,11 @@ see NOTICE). Within 3,900 km of the central meridian the error is
 about 5 nm on the Earth. It grows as `n⁷`: about 6 nm for a flattening
 of 1/100, but 0.7 µm for 1/50. Farther out, accuracy falls off, and
 the projection is singular on the equator 90° from the central
-meridian.
+meridian. There, and for map coordinates far off the map, results are
+infinities or NaN, as GeographicLib's are, except in Python for now:
+Temper's Python translation passes `sinh`, `cosh`, and `exp` straight
+to Python's `math`, which raises `OverflowError` instead (a Temper
+bug, not worked around here).
 
 Points 90° or more from the central meridian go to the back of the
 projection: northings past the quarter meridian, as GeographicLib

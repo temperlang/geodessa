@@ -14,8 +14,8 @@ and `f`, oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER
 frames, the classic sphere formulas, Karney's inverse and direct
 geodesics with waypoints, reduced length, and area under a geodesic,
 geodesic polygon areas and perimeters, rhumb lines, coordinate strings
-(DMS and friends), UTM, UPS, and MGRS, geohashes, and Web Mercator
-tiles. Geodessa stays
+(DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes, and
+Web Mercator tiles. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
@@ -32,6 +32,9 @@ let r = geod.inverse(jfk, cdg);
 r.s12;    // 5853226.255… m
 r.azi1;   // 53.47022…°, clockwise from north
 r.azi2;   // 111.59367…°, on arrival
+
+// Only the outputs needed, which saves time.
+geod.withOutputs({ class: GeodesicOutputs, distance: true }).inverse(jfk, cdg).s12;
 
 // Where 5,850 km at 53.5° leads: a point, ready to pass on.
 let d = geod.direct(new LatLon(40.63972222, -73.77888889), 53.5, 5850.0e3);
@@ -67,6 +70,10 @@ rh.s12;    // 6095917.16… m
 // Coordinate strings, both ways; hemispheres decide the order.
 formatLatitude(40.446195, dmsSeconds, 1);   // "40°26′46.3″N"
 parseLatLon("N40 26.767 W79 58.933");       // 40.44611…, -79.98221…
+
+// ISO 6709, as photo and video metadata write it.
+formatIso6709(cdg, dmsSeconds, 0);          // "+490100+0023300/"
+parseIso6709("+27.5916+086.5640+8850CRSWGS_84/").height;  // 8850.0
 
 // UTM (or UPS near the poles) and MGRS, by NGA's rules, Norway's and
 // Svalbard's zones included.
@@ -187,7 +194,10 @@ where the report gives spheres. See
   angles formatted (every kind, style, and precision, exact ties,
   carries, signed zeros, and tiny and huge values), 333 strings and 148
   pairs parsed (NaN and infinities among them), with Geodessa's
-  deliberate differences marked and explained.
+  deliberate differences marked and explained. ISO 6709 strings by
+  hand: Wikipedia's examples, every form with heights and CRSs, the
+  time zone database's and QuickTime's variants, errors with their
+  positions, and round trips.
 - **UTM, UPS, and MGRS** by `scripts/utm.py`, from first principles
   in 50-digit decimal arithmetic: about 550 transverse Mercator points
   (WGS84 and f = 1/100), 130 polar stereographic, 190 standard-zone
@@ -247,12 +257,21 @@ math helpers, `ellipsoid.temper.md` the ellipsoids, `frames.temper.md`
 ECEF and the local frames, `sphere.temper.md` the sphere formulas,
 `geodesic.temper.md` Karney's geodesics, `polygon.temper.md` polygons,
 `rhumb.temper.md` rhumb lines, `dms.temper.md` coordinate strings,
+`iso6709.temper.md` ISO 6709 strings,
 `transverse-mercator.temper.md` and `polar-stereographic.temper.md`
 the projections, `utm.temper.md` UTM and UPS, `mgrs.temper.md` MGRS,
 `geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
 tiles. Each ends with tests of its own code. `geodtest.temper.md` checks
 geodesics against Karney's test set, and `*-cases.temper.md` are
 generated.
+
+A manual check, not in CI since it needs the network and a C++
+compiler, compares Geodessa's projections, UTM, UPS, and MGRS with
+GeographicLib's own C++, fetched at a pinned commit (never vendored)
+and built with g++, on thousands of random and edge-case inputs; see
+`scripts/geographiclib/check.py`:
+
+    uv run scripts/geographiclib/check.py [--seed N]
 
 CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
 backend, and on Lua 5.1 and LuaJIT, with Temper's compiler built from

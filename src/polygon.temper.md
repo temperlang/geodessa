@@ -141,10 +141,14 @@ without it, it gets the area of the rest of the ellipsoid.
       private var perimeterSum: Accumulator;
       private var first: LatLon = nowhere;
       private var last: LatLon = nowhere;
+      // Geodesics with only what the edges need: lengths, and areas
+      // for polygons.
+      private edges: Geodesic;
 
       public constructor(geodesic: Geodesic, polyline: Boolean) {
         this.geodesic = geodesic;
         this.polyline = polyline;
+        this.edges = geodesic.withOutputs({ class: GeodesicOutputs, distance: true, area: !polyline });
         this.area0 = 4.0 * Float64.pi * geodesic.c2value;
         this.areaSum = new Accumulator(0.0, 0.0);
         this.perimeterSum = new Accumulator(0.0, 0.0);
@@ -169,7 +173,7 @@ The next point, joined to the last by a geodesic.
         if (num == 0) {
           first = point;
         } else {
-          let r = geodesic.inverse(last, point);
+          let r = edges.inverse(last, point);
           perimeterSum.add(r.s12);
           if (!polyline) {
             areaSum.add(r.area12);
@@ -185,7 +189,7 @@ nothing before the first point.
 
       public addEdge(azi: Float64, s: Float64): Void {
         if (num == 0) { return; }
-        let r = geodesic.line(last, azi).unrolledPosition(s);
+        let r = edges.line(last, azi).unrolledPosition(s);
         perimeterSum.add(s);
         if (!polyline) {
           areaSum.add(r.area12);
@@ -204,7 +208,7 @@ The perimeter and area so far. More points may be added after.
         if (polyline) {
           return new PolygonResult(num, perimeterSum.sum(0.0), NaN);
         }
-        let r = geodesic.inverse(last, first);
+        let r = edges.inverse(last, first);
         let total = areaSum.copy();
         total.add(r.area12);
         let c = crossings + transit(last.lon, first.lon);
@@ -219,12 +223,12 @@ The result with one more point, without adding it.
           return new PolygonResult(1, 0.0, if (polyline) { NaN } else { 0.0 });
         }
         var perimeter = perimeterSum.sum(0.0);
-        let there = geodesic.inverse(last, point);
+        let there = edges.inverse(last, point);
         perimeter += there.s12;
         if (polyline) {
           return new PolygonResult(num + 1, perimeter, NaN);
         }
-        let back = geodesic.inverse(point, first);
+        let back = edges.inverse(point, first);
         perimeter += back.s12;
         let sum = areaSum.sum(0.0) + there.area12 + back.area12;
         let c = crossings + transit(last.lon, point.lon) + transit(point.lon, first.lon);
@@ -242,8 +246,8 @@ point.
         if (polyline) {
           return new PolygonResult(num + 1, perimeter, NaN);
         }
-        let edge = geodesic.line(last, azi).unrolledPosition(s);
-        let back = geodesic.inverse(edge.point2, first);
+        let edge = edges.line(last, azi).unrolledPosition(s);
+        let back = edges.inverse(edge.point2, first);
         perimeter += back.s12;
         let sum = areaSum.sum(0.0) + edge.area12 + back.area12;
         let c = crossings + transitDirect(last.lon, edge.point2.lon) + transit(edge.point2.lon, first.lon);

@@ -43,7 +43,9 @@ times its samples: whole passes over the inputs until the sample's time
 is up. It prints one line per library: its name, the checksum, and each
 sample's rate.
 
-Geodessa's `inverse` computes every output (distance, both azimuths,
-the arc length, reduced length, geodesic scales, and area), so
-GeographicLib runs with every output too (`Geodesic.ALL`), and again
-with its default outputs (distance and azimuths), its usual call.
+Geodessa's `inverse` computes every output by default (distance, both
+azimuths, the arc length, reduced length, geodesic scales, and area),
+so GeographicLib runs with every output too (`Geodesic.ALL`), and
+again with its default outputs (distance and azimuths), its usual
+call; in Python and JavaScript, Geodessa runs that way too
+(`withOutputs`).
