@@ -68,6 +68,16 @@ An ellipsoid that can't be: a radius that isn't finite and positive.
       /** Rhumb lines on this ellipsoid. */
       public rhumb(): Rhumb { new Rhumb(this) }
 
+      /** The transverse Mercator projection, `scaleFactor` (k0) on its central meridian. */
+      public transverseMercator(scaleFactor: Float64): TransverseMercator throws GeodessaError {
+        try new TransverseMercator(this, scaleFactor)
+      }
+
+      /** The polar stereographic projection, `scaleFactor` (k0) at the pole. */
+      public polarStereographic(scaleFactor: Float64): PolarStereographic throws GeodessaError {
+        try new PolarStereographic(this, scaleFactor)
+      }
+
       /** The ellipsoid with equatorial radius `a` and flattening `f`. */
       public static fromFlattening(a: Float64, f: Float64): Ellipsoid throws GeodessaError {
         try new Ellipsoid(a, f, a * (1.0 - f))

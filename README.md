@@ -14,7 +14,8 @@ and `f`, oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER
 frames, the classic sphere formulas, Karney's inverse and direct
 geodesics with waypoints, reduced length, and area under a geodesic,
 geodesic polygon areas and perimeters, rhumb lines, coordinate strings
-(DMS and friends), geohashes, and Web Mercator tiles. Geodessa stays
+(DMS and friends), UTM, UPS, and MGRS, geohashes, and Web Mercator
+tiles. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
@@ -67,6 +68,14 @@ rh.s12;    // 6095917.16… m
 formatLatitude(40.446195, dmsSeconds, 1);   // "40°26′46.3″N"
 parseLatLon("N40 26.767 W79 58.933");       // 40.44611…, -79.98221…
 
+// UTM (or UPS near the poles) and MGRS, by NGA's rules, Norway's and
+// Svalbard's zones included.
+let utm = toUtmUps(new LatLon(33.3, 44.4));
+utm.utmUps;       // zone 38, northern, 444140.544… E, 3684706.355… N
+utm.convergence;  // -0.32942…°, and utm.scale 0.99963…
+toMgrs(new LatLon(33.3, 44.4), 5);                    // "38SMB4414084706"
+fromUtmUps(parseMgrs("38SMB4488").utmUps).point;      // 33.33423…, 44.40362…
+
 // Geohashes and map tiles.
 geohashEncode(new LatLon(57.64911, 10.40744), 11);        // "u4pruydqqvj"
 latLonToTile(new LatLon(51.5074, -0.1278), 15).quadkey(); // "031313131130100"
@@ -84,7 +93,13 @@ for coordinate strings, the position of the problem).
 `Ellipsoid.fromFlattening(a, f)`, `Ellipsoid.fromAxes(a, b)`, and
 `Ellipsoid.sphere(r)` make other ellipsoids, or throw an
 `InvalidEllipsoid` (a `GeodessaError`) for a radius that isn't finite
-and positive.
+and positive. UTM and UPS throw an `InvalidUtmUps` for points or
+coordinates beyond their zone's limits, and MGRS an `InvalidMgrs`
+saying what's wrong with a string. `toUtmUps` takes an optional zone:
+`standardZone` (the default), a zone from 1 to 60 to force one,
+`upsZone`, or `standardUtmZone` for UTM even near the poles.
+`wgs84.transverseMercator(k0)` and `wgs84.polarStereographic(k0)` give
+the projections themselves, on any ellipsoid.
 
 ## Accuracy
 
@@ -121,6 +136,16 @@ the largest errors are 11 nm in length, 9 nm in azimuth (times
 the length), and 12 nm in the direct problem's end point, scaled to
 the Earth's size. Geohashes and tiles are exact integers and dyadic
 bounds, the same on every backend.
+
+UTM and UPS, against cases computed independently in 50-digit
+arithmetic (the transverse Mercator as the meridian distance continued
+analytically, polar stereographic in closed form): the largest errors
+are 2 nm forward and 3 nm back within UTM zones, 2 nm out to 3,900 km
+from the central meridian, and 2 nm for UPS, with convergences to
+10⁻¹³° and scales to 10⁻¹⁵. Krüger's sixth-order series lose accuracy
+as `n⁷` for larger flattening: 6 nm at f = 1/100, 0.7 µm at 1/50. MGRS
+strings match NGA's lettering at every precision, from the grid zone
+to 1 µm, and each band accepts exactly the 100 km squares it reaches.
 
 Geodetic to ECEF and back round-trips to 10⁻¹² degrees and 10 nm in
 height, from below the surface to beyond geostationary orbit, on the
@@ -163,6 +188,13 @@ where the report gives spheres. See
   carries, signed zeros, and tiny and huge values), 333 strings and 148
   pairs parsed (NaN and infinities among them), with Geodessa's
   deliberate differences marked and explained.
+- **UTM, UPS, and MGRS** by `scripts/utm.py`, from first principles
+  in 50-digit decimal arithmetic: about 550 transverse Mercator points
+  (WGS84 and f = 1/100), 130 polar stereographic, 190 standard-zone
+  points (zone and band edges, Norway, Svalbard, 80° S and 84° N, the
+  poles, the antimeridian), 780 MGRS strings, and the rows each band
+  reaches in each column; GeographicLib's Python package has no
+  projections, so none of these come from it.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
@@ -186,6 +218,7 @@ doi:10.5281/zenodo.32156):
     uv run scripts/bodies.py
     uv run scripts/rhumb.py
     uv run scripts/geohash.py
+    uv run scripts/utm.py
     npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
 The tour in [demos/](demos/README.md), the same small program in every
@@ -212,6 +245,8 @@ math helpers, `ellipsoid.temper.md` the ellipsoids, `frames.temper.md`
 ECEF and the local frames, `sphere.temper.md` the sphere formulas,
 `geodesic.temper.md` Karney's geodesics, `polygon.temper.md` polygons,
 `rhumb.temper.md` rhumb lines, `dms.temper.md` coordinate strings,
+`transverse-mercator.temper.md` and `polar-stereographic.temper.md`
+the projections, `utm.temper.md` UTM and UPS, `mgrs.temper.md` MGRS,
 `geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
 tiles. Each ends with tests of its own code. `geodtest.temper.md` checks
 geodesics against Karney's test set, and `*-cases.temper.md` are

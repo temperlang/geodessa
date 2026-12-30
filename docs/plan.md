@@ -69,6 +69,12 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   exact on every backend; vectors from an independent implementation.
 - Web Mercator (`tiles.temper.md`): tiles, pixels, bounds, quadkeys,
   parents and children, EPSG:3857 meters, with the latitude clamp.
+- Projections: transverse Mercator by Krüger's sixth-order series
+  (Karney, 2011) and polar stereographic, on any ellipsoid, with
+  convergence and scale; UTM and UPS by GeographicLib's `UTMUPS` rules
+  (standard and forced zones, Norway and Svalbard, limits); MGRS
+  strings both ways, every precision, with the band checks; checked
+  against cases computed independently in 50-digit arithmetic.
 
 ## Phase 1: geodesics and points
 
@@ -111,8 +117,11 @@ Left to do:
    H3-compatible indexing, each with its official test data
    (implemented from published formats, not translated code, given
    the licenses).
-4. **Projections and binary formats:** UTM, UPS, MGRS (Krüger series),
-   WKT, WKB, EWKB, geodesic intersections, nearest point on a line.
+4. **Binary formats and more geodesics:** WKT, WKB, EWKB, geodesic
+   intersections, nearest point on a line (UTM, UPS, and MGRS, planned
+   here, are built). Maybe GeographicLib's `TransverseMercatorExact`,
+   for points far from the central meridian or large flattening, and
+   zone transfers (`UTMUPS::Transfer`).
 5. **Datum transformations:** Helmert seven- and fourteen-parameter
    transformations, and time-dependent frames such as ITRF realizations
    at epochs (ITRF2014, ITRF2020, and their plate motion models), with

@@ -180,8 +180,9 @@ jobs:
 
   # src/*-cases.temper.md are generated, from
   # tests/geodtest/GeodTest-sample.dat, by numerical integration, by an
-  # independent geohash implementation, and by GeographicLib's
-  # JavaScript DMS; regenerating them must change nothing.
+  # independent geohash implementation, by GeographicLib's JavaScript
+  # DMS, and from first principles in decimal arithmetic for UTM, UPS,
+  # and MGRS; regenerating them must change nothing.
   generated:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -200,6 +201,7 @@ jobs:
           uv run --python 3.11 scripts/bodies.py
           uv run --python 3.11 scripts/rhumb.py
           uv run --python 3.11 scripts/geohash.py
+          uv run --python 3.11 scripts/utm.py
           uv run --python 3.11 scripts/coastlines.py
           npm ci --prefix scripts/js --no-audit --no-fund
           node scripts/js/dms.mjs

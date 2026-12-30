@@ -367,7 +367,7 @@ function update() {
       const p = /** @type {{ lat: number, lon: number }} */ (point);
       const item = document.createElement("li");
       const tile = g.latLonToTile(p, 12);
-      item.textContent = `${name}: geohash ${g.geohashEncode(p, 9)}, Web Mercator tile 12/${tile.x}/${tile.y}, quadkey ${tile.quadkey()}`;
+      item.textContent = `${name}: MGRS ${g.toMgrs(p, 5)}, geohash ${g.geohashEncode(p, 9)}, Web Mercator tile 12/${tile.x}/${tile.y}, quadkey ${tile.quadkey()}`;
       extra.append(item);
     }
   } else {
