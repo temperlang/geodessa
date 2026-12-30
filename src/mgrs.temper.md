@@ -146,11 +146,14 @@ the south (either hemisphere's terms may cross the equator); UPS
       try formatMgrs(p, lat, precision)
     }
 
-The string, given the latitude for the band. The limits are closed, as
-GeographicLib's are, so a point on an upper limit goes in the last
-square, its digits all nines. A point on the equator given in the
-south (northing 10,000 km) is written as in the north, band N, as the
-square north of it holds it.
+The string, given the latitude for the band. A point on an upper
+limit goes in the last square, its digits all nines, as in
+GeographicLib (which moves it 4 nm in). One exception, unlike
+GeographicLib: a point on the equator given in the south (northing
+10,000 km) is written as in the north, band N, since each band holds
+its southern edge, so latitudes -0.0 and 0.0 give the same string.
+GeographicLib keeps the given hemisphere there, band M with digits all
+nines (`31MEV0099` for `31NEA0000`).
 
     let formatMgrs(p: UtmUpsPoint, lat: Float64, precision: Int): String throws GeodessaError {
       let utm = p.zone != upsZone;
@@ -410,6 +413,50 @@ beyond don't (GeographicLib's bounds leave a row's slack beyond).
       assert((fine.easting - 444140.5449185).abs() < 1.0e-9 && (fine.northing - 3684706.3555505).abs() < 1.0e-9);
     }
 
+GeographicLib's own cases: its `GeoConvert` regression tests
+(`tests/CMakeLists.txt`: rounding at 1 m and finer, the digits'
+consistency at the equator, UPS at each precision), the examples in
+`GeoConvert`'s documentation, and the squares its `MGRS::Reverse`
+documentation says a band may or may not name: a neighboring band's
+letter is allowed if the band reaches into the square.
+
+    let fromMgrs(text: String): LatLon {
+      (fromUtmUps((parseMgrs(text) orelse panic()).utmUps) orelse panic()).point
+    }
+
+    test("MGRS: GeographicLib's cases") {
+      assert((toMgrs(new LatLon(33.3, 44.4), 2) orelse panic()) == "38SMB4484");
+      let smb = fromMgrs("38smb");
+      assert(formatLatitude(smb.lat, dmsSeconds, 1, asciiMarks) == "32d59'14.1\"N");
+      assert(formatLongitude(smb.lon, dmsSeconds, 1, asciiMarks) == "044d27'53.4\"E");
+      assert((utmUpsToMgrs(new UtmUpsPoint(38, true, 444140.6, 3684706.3), 8) orelse panic()) == "38SMB4414060084706300");
+      assert((utmUpsToMgrs(new UtmUpsPoint(38, true, 500000.0, 63.811), 8) orelse panic()) == "38NNF0000000000063811");
+      assert((utmUpsToMgrs(new UtmUpsPoint(38, true, 500000.0, 63.811), 9) orelse panic()) == "38NNF000000000000638110");
+      let ups = new UtmUpsPoint(0, false, 2746000.0, 1515000.0);
+      assert((utmUpsToMgrs(ups, -1) orelse panic()) == "B");
+      assert((utmUpsToMgrs(ups, 0) orelse panic()) == "BKH");
+      assert((utmUpsToMgrs(ups, 1) orelse panic()) == "BKH41");
+      // GeoConvert's examples.
+      let p = fromMgrs("38SMB4488");
+      assert((p.lat - 33.33424).abs() < 5.0e-6 && (p.lon - 44.40363).abs() < 5.0e-6);
+      assert(formatLatitude(p.lat, dmsSeconds, 2, colons) == "33:20:03.25N");
+      assert(formatLongitude(p.lon, dmsSeconds, 2, colons) == "044:24:13.06E");
+      let u = mgrsAt("38SMB4488");
+      assert(u.zone == 38 && u.northern && u.easting == 444500.0 && u.northing == 3688500.0);
+      let e = parseLatLon("E44d24 N33d20") orelse panic();
+      assert((toMgrs(e, 2) orelse panic()) == "38SMB4488");
+      // Neighboring bands: 64° N crosses 38[VW]LS, the equator 38MPE and
+      // 38NPF, and the prime meridian ZAB and YZB; not the others.
+      assert(mgrsError("38VLS") == "ok" && mgrsError("38WLS") == "ok");
+      assert(mgrsError("38VMS") == "square not in the zone's band");
+      assert(mgrsError("38MPE") == "ok" && mgrsError("38NPF") == "ok");
+      assert(mgrsError("38NPE") == "square not in the zone's band");
+      assert(mgrsError("38MPF") == "square not in the zone's band");
+      assert(mgrsError("ZAB") == "ok" && mgrsError("YZB") == "ok");
+      assert(mgrsError("YAB") == "column letter not in the zone's set");
+      assert(mgrsError("ZZB") == "column letter not in the zone's set");
+    }
+
     test("MGRS parsing errors") {
       assert(mgrsError("") == "too short");
       assert(mgrsError("38") == "too short");
@@ -436,7 +483,8 @@ beyond don't (GeographicLib's bounds leave a row's slack beyond).
       assert(toMgrsError(0.0, 0.0, 12) == "precision must be -1 to 11");
       assert(toMgrsError(0.0, 0.0, -2) == "precision must be -1 to 11");
       assert(toMgrsError(91.0, 0.0, 5) == "latitude must be in [-90, 90] and longitude finite");
-      // The equator: north, and south written as north.
+      // The equator: north, and south written as north (GeographicLib
+      // writes the second as 31MEV0099).
       assert((toMgrs(new LatLon(0.0, 3.0), 2) orelse panic()) == "31NEA0000");
       assert((toMgrs(new LatLon(-0.0, 3.0), 2) orelse panic()) == "31NEA0000");
       assert((toMgrs(new LatLon(-1.0e-9, 3.0), 2) orelse panic()) == "31MEV0099");

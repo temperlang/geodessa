@@ -129,7 +129,8 @@ Indexes of 100 km squares, as GeographicLib's `MGRS` constants.
 
 Whether coordinates are within the limits, the MGRS ones or 100 km
 beyond, or the empty string; else what's wrong. The limits are closed,
-and NaN fails.
+and NaN fails (GeographicLib lets NaN through, giving NaN back, and
+`INVALID` for MGRS).
 
     let limitsError(utm: Boolean, northern: Boolean, x: Float64, y: Float64, mgrs: Boolean): String {
       let slop = if (mgrs) { 0.0 } else { tile };
@@ -314,6 +315,57 @@ hemisphere exactly, and positions, both ways, to 10 nm.
       assert(reverseError(0, false, 3300000.1, 2000000.0) == "easting out of range for UPS south");
       assert(reverseError(61, true, 500000.0, 0.0) == "zone must be 0 to 60");
       assert(reverseError(31, true, NaN, 0.0) == "easting out of range for UTM north");
+    }
+
+GeographicLib's own checks: its `MGRS::Check`, which makes sure the
+limits cover what MGRS needs (UTM's past 84° N and 80° S, UPS's past
+them the other way, no gap at Norway's or Svalbard's zones, the
+equator's squares, and the latitude band of each square at a band's
+edge in zone 38); its `GeoConvert` regression for UPS at 86° N; and
+its `example-UTMUPS.cpp` (Baghdad), as its C++ (commit 0291773) gives
+it.
+
+    let latOf(zone: Int, northern: Boolean, x: Float64, y: Float64): LatLon {
+      (fromUtmUps(new UtmUpsPoint(zone, northern, x, y)) orelse panic()).point
+    }
+
+    test("UTM and UPS: GeographicLib's checks and example") {
+      assert(latOf(31, true, 1.0 * tile, 0.0).lon < 0.0);
+      assert(latOf(31, true, 1.0 * tile, 95.0 * tile).lat > 84.0);
+      assert(latOf(31, false, 1.0 * tile, 10.0 * tile).lat < -80.0);
+      assert((toUtmUps(new LatLon(56.0, 3.0), 32) orelse panic()).utmUps.easting > 1.0 * tile);
+      assert((toUtmUps(new LatLon(72.0, 21.0), 35) orelse panic()).utmUps.easting > 1.0 * tile);
+      assert(latOf(0, true, 20.0 * tile, 13.0 * tile).lat < 84.0);
+      assert(latOf(0, false, 20.0 * tile, 8.0 * tile).lat > -80.0);
+      // Band, x, and y in 100 km, either side of each band's edges.
+      let bandChecks = [
+        0, 5, 0, 0, 9, 0, 0, 5, 8, 0, 9, 8,
+        1, 5, 9, 1, 9, 9, 1, 5, 17, 1, 9, 17,
+        2, 5, 18, 2, 9, 18, 2, 5, 26, 2, 9, 26,
+        3, 5, 27, 3, 9, 27, 3, 5, 35, 3, 9, 35,
+        4, 5, 36, 4, 9, 36, 4, 5, 44, 4, 9, 44,
+        5, 5, 45, 5, 9, 45, 5, 5, 53, 5, 9, 53,
+        6, 5, 54, 6, 9, 54, 6, 5, 62, 6, 9, 62,
+        7, 5, 63, 7, 9, 63, 7, 5, 70, 7, 7, 70, 7, 7, 71, 7, 9, 71,
+        8, 5, 71, 8, 6, 71, 8, 6, 72, 8, 9, 72,
+        8, 5, 79, 8, 8, 79, 8, 8, 80, 8, 9, 80,
+        9, 5, 80, 9, 7, 80, 9, 7, 81, 9, 9, 81,
+        9, 5, 95, 9, 9, 95,
+      ];
+      for (var i = 0; i < bandChecks.length; i += 3) {
+        let p = latOf(38, true, bandChecks[i + 1].toFloat64() * tile, bandChecks[i + 2].toFloat64() * tile);
+        assert(latitudeBand(p.lat) == bandChecks[i]) { "band ${bandChecks[i].toString()} at ${bandChecks[i + 1].toString()}, ${bandChecks[i + 2].toString()}" }
+      }
+      // UPS at 86° N.
+      let ups = (toUtmUps(new LatLon(86.0, 0.0)) orelse panic()).utmUps;
+      assert(ups.zone == 0 && ups.northern && ups.easting == 2000000.0 && (ups.northing - 1555731.570643).abs() < 5.0e-7);
+      // Baghdad, both ways.
+      let b = toUtmUps(new LatLon(33.3, 44.4)) orelse panic();
+      assert(b.utmUps.zone == 38 && b.utmUps.northern);
+      assert((b.utmUps.easting - 444140.54491842556).abs() < 1.0e-8 && (b.utmUps.northing - 3684706.3555497774).abs() < 1.0e-8);
+      assert((b.convergence - -0.32942222200939597).abs() < 1.0e-13 && (b.scale - 0.99963846934633283).abs() < 1.0e-14);
+      let back = latOf(38, true, 444.0e3, 3688.0e3);
+      assert((back.lat - 33.329699474122435).abs() < 1.0e-13 && (back.lon - 44.398286386281981).abs() < 1.0e-13);
     }
 
     test("the equator's hemispheres, and the poles") {

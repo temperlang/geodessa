@@ -111,6 +111,19 @@ and the scale.
       assert(forward < 10.0e-9 && reverse < 10.0e-9 && convergence < 1.0e-11 && scale < 1.0e-14) { summary }
     }
 
+GeographicLib's `example-PolarStereographic.cpp` (Anchorage, UPS's
+scale), as its C++ (commit 0291773) gives it.
+
+    test("polar stereographic: GeographicLib's example") {
+      let ps = wgs84.polarStereographic(0.994) orelse panic();
+      let f = ps.forward(true, new LatLon(61.2, -149.9));
+      assert((f.map.x - -1636848.4494429103).abs() < 1.0e-8 && (f.map.y - 2823711.750048914).abs() < 1.0e-8);
+      assert((f.scale - 1.0594737184633105).abs() < 1.0e-14);
+      let r = ps.reverse(true, new MapPoint(-1637.0e3, 2824.0e3));
+      assert((r.point.lat - 61.197243919116588).abs() < 1.0e-13 && (r.point.lon - -149.9002360221657).abs() < 1.0e-13);
+      assert((r.scale - 1.0594867839699649).abs() < 1.0e-14);
+    }
+
     test("polar stereographic: the poles, and a bad scale") {
       let ps = wgs84.polarStereographic(0.994) orelse panic();
       let n = ps.forward(true, new LatLon(90.0, 45.0));

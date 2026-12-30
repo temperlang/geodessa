@@ -383,6 +383,43 @@ convergence, and 10⁻¹⁴ for the scale.
       assert(isNan(tm.forward(0.0, new LatLon(NaN, 0.0)).map.x));
     }
 
+GeographicLib's own cases: its `TransverseMercatorProj` regression
+tests (`tests/CMakeLists.txt`: the pole on a sphere's scale, f = 1/150,
+and a prolate ellipsoid), to the digits they print, and its
+`example-TransverseMercator.cpp` (Madrid, on the International
+ellipsoid), as GeographicLib's C++ (commit 0291773) gives it.
+
+    test("transverse Mercator: GeographicLib's cases") {
+      let tm1 = wgs84.transverseMercator(1.0) orelse panic();
+      // The pole, k0 = 1: y is the quarter meridian.
+      let pole = tm1.forward(0.0, new LatLon(90.0, 75.0));
+      assert(tmClose(pole.map.x, 0.0, 1.0e-9) && tmClose(pole.map.y, 10001965.7293127228, 1.0e-6));
+      assert(tmClose(pole.convergence, 75.0, 1.0e-12) && tmClose(pole.scale, 1.0, 1.0e-15));
+      let poleBack = tm1.reverse(0.0, new MapPoint(0.0, 10001965.7293127228));
+      assert(poleBack.point.lat > 89.99999999999 && tmClose(poleBack.scale, 1.0, 1.0e-12));
+      // a = 6,400 km, f = 1/150, both ways.
+      let e150 = Ellipsoid.fromFlattening(6400000.0, 1.0 / 150.0) orelse panic();
+      let tm150 = new TransverseMercator(e150, 0.9996) orelse panic();
+      let f = tm150.forward(0.0, new LatLon(20.0, 30.0));
+      assert(tmClose(f.map.x, 3266035.453860, 5.0e-7) && tmClose(f.map.y, 2518371.552676, 5.0e-7));
+      assert(tmClose(f.convergence, 11.207356502141, 5.0e-13) && tmClose(f.scale, 1.134138960741, 5.0e-13));
+      let r = tm150.reverse(0.0, new MapPoint(3.3e6, 2.5e6));
+      assert(tmClose(r.point.lat, 19.80370996793, 5.0e-12) && tmClose(r.point.lon, 30.24919702282, 5.0e-12));
+      assert(tmClose(r.convergence, 11.214378172893, 5.0e-13) && tmClose(r.scale, 1.137025775759, 5.0e-13));
+      // Prolate, f = -1/25.
+      let prolate = Ellipsoid.fromFlattening(6400000.0, -1.0 / 25.0) orelse panic();
+      let p = (new TransverseMercator(prolate, 0.9996) orelse panic()).reverse(0.0, new MapPoint(0.0, 300.0e3));
+      assert(tmClose(p.point.lat, 2.48430, 5.0e-6) && tmClose(p.point.lon, 0.0, 5.0e-6));
+      assert(tmClose(p.convergence, 0.0, 5.0e-7) && tmClose(p.scale, 0.999600, 5.0e-7));
+      // Madrid, UTM zone 30 on the International ellipsoid.
+      let intl = Ellipsoid.fromFlattening(6378388.0, 1.0 / 297.0) orelse panic();
+      let tmIntl = new TransverseMercator(intl, 0.9996) orelse panic();
+      let madrid = tmIntl.forward(-3.0, new LatLon(40.4, -3.7));
+      assert(tmClose(madrid.map.x, -59404.612780794945, 1.0e-8) && tmClose(madrid.map.y, 4472467.2099104291, 1.0e-8));
+      let back = tmIntl.reverse(-3.0, new MapPoint(441.0e3 - 500.0e3, 4472.0e3));
+      assert(tmClose(back.point.lat, 40.395820016680695, 1.0e-13) && tmClose(back.point.lon, -3.6951892490354274, 1.0e-13));
+    }
+
     let tmError(k0: Float64): String {
       do { new TransverseMercator(wgs84, k0); "ok" } catch (e) { e.message }
     }

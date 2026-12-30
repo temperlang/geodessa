@@ -194,7 +194,9 @@ where the report gives spheres. See
   points (zone and band edges, Norway, Svalbard, 80° S and 84° N, the
   poles, the antimeridian), 780 MGRS strings, and the rows each band
   reaches in each column; GeographicLib's Python package has no
-  projections, so none of these come from it.
+  projections, so none of these come from it. Then GeographicLib's own
+  cases (MIT): its `GeoConvert` and `TransverseMercatorProj`
+  regressions, its documented examples, and its `MGRS::Check`.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
