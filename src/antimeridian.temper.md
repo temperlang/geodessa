@@ -13,11 +13,11 @@ edge crosses:
   written without cutting means by it (RFC 7946's example).
   Longitudes beyond ±180 (`[190, 45]`) are read as given, and
   unrolled shapes are cut the same as wrapped ones.
-- `GeodesicEdges` and `RhumbEdges`: the short way, as point in polygon
-  takes them, crossing where the geodesic or rhumb line does (a
-  geodesic bulges poleward, so it crosses north of a straight line in
-  the north), found on the edge itself: the pieces trace the same
-  paths, and hold the same points, as the whole.
+- `GeodesicEdgeModel` and `RhumbEdgeModel`: the short way, as point
+  in polygon takes them, crossing where the geodesic or rhumb line
+  does (a geodesic bulges poleward, so it crosses north of a straight
+  line in the north), found on the edge itself: the pieces trace the
+  same paths, and hold the same points, as the whole.
 
 For every edge model, an edge from -180 to 180 or back runs from one
 side of the antimeridian to the other, as a planar band around a pole
@@ -168,7 +168,7 @@ what's cut stays cut.
 
     let cutSweep(edges: EdgeModel, a: LatLon, b: LatLon): Float64 {
       if (a.lon.abs() == 180.0 && b.lon == -a.lon) { return b.lon - a.lon; }
-      if (!(edges is PlanarEdges)) { return sweep(edges, a, b); }
+      if (!(edges is PlanarEdgeModel)) { return sweep(edges, a, b); }
       let d = b.lon - a.lon;
       if (d.abs() <= 180.0) { d } else { angDiff(a.lon, b.lon).s }
     }
@@ -216,12 +216,12 @@ At a vertex on the line, the vertex itself.
       let s = u.sweeps[i];
       let dx = 180.0 + 360.0 * k.toFloat64() - u.x(i);
       let t = dx / s;
-      let lat = if (a.lat == b.lat && !(edges is GeodesicEdges)) {
+      let lat = if (a.lat == b.lat && !(edges is GeodesicEdgeModel)) {
         a.lat
       } else {
         when (edges) {
-          is GeodesicEdges -> geodesicCrossing(edges, a.point, b.point, dx, s);
-          is RhumbEdges -> do {
+          is GeodesicEdgeModel -> geodesicCrossing(edges, a.point, b.point, dx, s);
+          is RhumbEdgeModel -> do {
             if (a.lat.abs() == 90.0) {
               a.lat
             } else if (b.lat.abs() == 90.0) {
@@ -249,7 +249,7 @@ geodesic along the meridians crosses at the pole it goes over, and
 one from a pole is at the pole until it leaves along the other end's
 meridian.
 
-    let geodesicCrossing(edges: GeodesicEdges, a: LatLon, b: LatLon, dx: Float64, s: Float64): Float64 {
+    let geodesicCrossing(edges: GeodesicEdgeModel, a: LatLon, b: LatLon, dx: Float64, s: Float64): Float64 {
       if (a.lat.abs() == 90.0) { return a.lat; }
       if (b.lat.abs() == 90.0) { return b.lat; }
       let geod = edges.geodesic;
@@ -569,7 +569,7 @@ along a point on its east or west side is, and its corners.
       }
     }
 
-    let cutModels: List<EdgeModel> = [planarEdges, new GeodesicEdges(wgs84.geodesic()), new RhumbEdges(wgs84.rhumb())];
+    let cutModels: List<EdgeModel> = [planarEdges, new GeodesicEdgeModel(wgs84.geodesic()), new RhumbEdgeModel(wgs84.rhumb())];
 
     /** A ring as text, starting at its least position, to compare rings whatever their start. */
     let ringKey(ring: List<Position>): String {
@@ -611,7 +611,7 @@ polygon's pieces the same rings, which start elsewhere.
       let line = "{\"type\":\"LineString\",\"coordinates\":[[170.0,45.0],[-170.0,45.0]]}";
       let rfcLine = "{\"type\":\"MultiLineString\",\"coordinates\":[[[170.0,45.0],[180.0,45.0]],[[-180.0,45.0],[-170.0,45.0]]]}";
       assert(cutText(line, planarEdges) == rfcLine) { cutText(line, planarEdges) }
-      assert(cutText(line, new RhumbEdges(wgs84.rhumb())) == rfcLine);
+      assert(cutText(line, new RhumbEdgeModel(wgs84.rhumb())) == rfcLine);
       let polygon = "{\"type\":\"Polygon\",\"coordinates\":[[[170.0,40.0],[-170.0,40.0],[-170.0,50.0],[170.0,50.0],[170.0,40.0]]]}";
       let cut = cutText(polygon, planarEdges);
       assert(cut == "{\"type\":\"MultiPolygon\",\"coordinates\":[[[[-180.0,40.0],[-170.0,40.0],[-170.0,50.0],[-180.0,50.0],[-180.0,40.0]]],[[[180.0,50.0],[170.0,50.0],[170.0,40.0],[180.0,40.0],[180.0,50.0]]]]}") { cut }
@@ -709,7 +709,7 @@ same for every edge model when their crossings are at vertices.
         assert(cutText(north, m) == "{\"type\":\"Polygon\",\"coordinates\":[[[-180.0,80.0],[-90.0,80.0],[0.0,80.0],[90.0,80.0],[180.0,80.0],[180.0,90.0],[-180.0,90.0],[-180.0,80.0]]]}") { cutText(north, m) }
         assert(cutText(south, m) == "{\"type\":\"Polygon\",\"coordinates\":[[[180.0,-80.0],[90.0,-80.0],[0.0,-80.0],[-90.0,-80.0],[-180.0,-80.0],[-180.0,-90.0],[180.0,-90.0],[180.0,-80.0]]]}") { cutText(south, m) }
       }
-      let rhumb = new RhumbEdges(wgs84.rhumb());
+      let rhumb = new RhumbEdgeModel(wgs84.rhumb());
       assert(cutText(band, rhumb) == "{\"type\":\"Polygon\",\"coordinates\":[[[-180.0,60.0],[-120.0,60.0],[0.0,60.0],[120.0,60.0],[180.0,60.0],[180.0,85.0],[120.0,85.0],[0.0,85.0],[-120.0,85.0],[-180.0,85.0],[-180.0,60.0]]]}") { cutText(band, rhumb) }
       // Twice around: refused.
       let twice = "{\"type\":\"Polygon\",\"coordinates\":[[[0.0,80.0],[120.0,80.0],[-120.0,80.0],[0.0,80.0],[120.0,80.0],[-120.0,80.0],[0.0,80.0]]]}";
@@ -736,7 +736,7 @@ geodesics put end to end. Rhumb lines along a parallel cross on it.
       let geod = wgs84.geodesic();
       let a = new LatLon(45.0, 170.0);
       let b = new LatLon(45.0, -170.0);
-      let cut = cutGeoJsonAtAntimeridian(new LineString([new Position(a), new Position(b)]), new GeodesicEdges(geod)) orelse panic();
+      let cut = cutGeoJsonAtAntimeridian(new LineString([new Position(a), new Position(b)]), new GeodesicEdgeModel(geod)) orelse panic();
       let lines = (cut as MultiLineString orelse panic()).lines;
       assert(lines.length == 2);
       let c = lines[0][1].point;
@@ -748,7 +748,7 @@ geodesics put end to end. Rhumb lines along a parallel cross on it.
       assert((first.azi1 - whole.azi1).abs() < 1.0e-9) { (first.azi1 - whole.azi1).toString() }
       assert((first.s12 + second.s12 - whole.s12).abs() < 1.0e-6) { (first.s12 + second.s12 - whole.s12).toString() }
       let rhumb = wgs84.rhumb();
-      let r = cutGeoJsonAtAntimeridian(new LineString([new Position(a), new Position(b)]), new RhumbEdges(rhumb)) orelse panic();
+      let r = cutGeoJsonAtAntimeridian(new LineString([new Position(a), new Position(b)]), new RhumbEdgeModel(rhumb)) orelse panic();
       assert((r as MultiLineString orelse panic()).lines[0][1].lat == 45.0);
       // The isometric latitude and back.
       for (let lat of [-89.9, -45.0, 0.0, 30.0, 60.0, 89.0]) {
@@ -770,8 +770,8 @@ ring's bounding box.
       let modelOf = fn (name: String): EdgeModel {
         when (name) {
           "planar" -> planarEdges;
-          "geodesic" -> new GeodesicEdges(sphere.geodesic());
-          else -> new RhumbEdges(sphere.rhumb());
+          "geodesic" -> new GeodesicEdgeModel(sphere.geodesic());
+          else -> new RhumbEdgeModel(sphere.rhumb());
         }
       };
       let failures = new ListBuilder<String>();
@@ -810,7 +810,7 @@ ring's bounding box.
           }
           let box = geoJsonBounds(pieces, planarEdges) as BoundingBox orelse panic();
           if (box.west < -180.0 || box.east > 180.0) { failures.add("${name}: longitudes"); }
-          if (!(edges is PlanarEdges)) {
+          if (!(edges is PlanarEdgeModel)) {
             let before = geoJsonBounds(whole, edges, true) as BoundingBox orelse panic();
             let after = geoJsonBounds(pieces, edges, true) as BoundingBox orelse panic();
             if ((before.south - after.south).abs() > 1.0e-9 || (before.north - after.north).abs() > 1.0e-9 ||

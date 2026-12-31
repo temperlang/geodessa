@@ -12,10 +12,10 @@ the edge model is always named:
   the shortest path on the ground: an edge from (60, 0) to (60, 90)
   runs along the parallel, while the geodesic between them passes 7.8°
   further north.
-- `new GeodesicEdges(geodesic)`: geodesics on an ellipsoid, the
+- `new GeodesicEdgeModel(geodesic)`: geodesics on an ellipsoid, the
   shortest paths, as `Geodesic.polygonArea` takes them.
-- `new RhumbEdges(rhumb)`: rhumb lines, of constant heading, straight
-  lines on a Mercator map.
+- `new RhumbEdgeModel(rhumb)`: rhumb lines, of constant heading,
+  straight lines on a Mercator map.
 
 Geodesic and rhumb edges wrap around the globe: any longitudes work,
 edges go the short way in longitude (an edge 180° of longitude long
@@ -44,11 +44,11 @@ it. A point at a pole is on the boundary only when a vertex is there.
 
     export sealed interface EdgeModel {}
 
-    export class PlanarEdges extends EdgeModel {}
+    export class PlanarEdgeModel extends EdgeModel {}
 
-    export let planarEdges = new PlanarEdges();
+    export let planarEdges = new PlanarEdgeModel();
 
-    export class GeodesicEdges extends EdgeModel {
+    export class GeodesicEdgeModel extends EdgeModel {
       public geodesic: Geodesic;
       /** The same geodesic, computing only azimuths, all the edges need. */
       public azimuths: Geodesic;
@@ -59,7 +59,7 @@ it. A point at a pole is on the boundary only when a vertex is there.
       }
     }
 
-    export class RhumbEdges(public rhumb: Rhumb) extends EdgeModel {}
+    export class RhumbEdgeModel(public rhumb: Rhumb) extends EdgeModel {}
 
 ## Results
 
@@ -131,7 +131,7 @@ latitude.
     let locateInRing(point: LatLon, ring: List<Position>, edges: EdgeModel, hole: Boolean): PointLocation {
       let n = ring.length;
       if (n == 0) { return pointOutside; }
-      let wraps = !(edges is PlanarEdges);
+      let wraps = !(edges is PlanarEdgeModel);
       let lat = point.lat;
       let atPole = wraps && (lat == 90.0 || lat == -90.0);
       var crossings = 0;
@@ -181,7 +181,7 @@ geodesic and rhumb ones the short way, east for exactly 180° unless a
 geodesic goes west (on a prolate ellipsoid, along the equator).
 
     let sweep(edges: EdgeModel, a: LatLon, b: LatLon): Float64 {
-      if (edges is GeodesicEdges) {
+      if (edges is GeodesicEdgeModel) {
         let s = angDiff(a.lon, b.lon).s;
         if (s == 180.0 && a.lat.abs() != 90.0 && b.lat.abs() != 90.0) {
           let azi = edges.azimuths.inverse(a, b).azi1;
@@ -189,7 +189,7 @@ geodesic goes west (on a prolate ellipsoid, along the equator).
         }
         return s;
       }
-      if (edges is RhumbEdges) { return angDiff(a.lon, b.lon).s; }
+      if (edges is RhumbEdgeModel) { return angDiff(a.lon, b.lon).s; }
       b.lon - a.lon
     }
 
@@ -203,7 +203,7 @@ meridian.
       if (isZero(x)) { return signOf(a.lat - p.lat); }
       if (x == s) { return signOf(b.lat - p.lat); }
       when (edges) {
-        is GeodesicEdges -> do {
+        is GeodesicEdgeModel -> do {
           if (a.lat.abs() == 90.0) { return signOf(a.lat - p.lat); }
           if (b.lat.abs() == 90.0) { return signOf(b.lat - p.lat); }
           // Shortest geodesics from `a` to the points along the point's
@@ -215,7 +215,7 @@ meridian.
           let toP = facing(geod.inverse(a, p).azi1, s);
           if (s > 0.0) { signOf(toP - toB) } else { signOf(toB - toP) }
         }
-        is RhumbEdges -> do {
+        is RhumbEdgeModel -> do {
           if (a.lat.abs() == 90.0) { return signOf(a.lat - p.lat); }
           if (b.lat.abs() == 90.0) { return signOf(b.lat - p.lat); }
           // Straight in longitude and isometric latitude.
@@ -266,10 +266,10 @@ An azimuth on the side the edge goes, east (0 to 180) or west (-180 to
       p.locate(new LatLon(lat, lon), edges).toString()
     }
 
-    let sphereGeodesic = new GeodesicEdges((Ellipsoid.sphere(6371008.8) orelse panic()).geodesic());
-    let sphereRhumb = new RhumbEdges((Ellipsoid.sphere(6371008.8) orelse panic()).rhumb());
-    let wgs84Geodesic = new GeodesicEdges(wgs84.geodesic());
-    let wgs84Rhumb = new RhumbEdges(wgs84.rhumb());
+    let sphereGeodesic = new GeodesicEdgeModel((Ellipsoid.sphere(6371008.8) orelse panic()).geodesic());
+    let sphereRhumb = new RhumbEdgeModel((Ellipsoid.sphere(6371008.8) orelse panic()).rhumb());
+    let wgs84Geodesic = new GeodesicEdgeModel(wgs84.geodesic());
+    let wgs84Rhumb = new RhumbEdgeModel(wgs84.rhumb());
     let models: List<EdgeModel> = [planarEdges, wgs84Geodesic, wgs84Rhumb];
 
 RFC 7946's polygon with a hole (A.3): the same answers with every edge

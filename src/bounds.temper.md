@@ -9,11 +9,11 @@ a shape with no positions.
 
 - `planarEdges`: the positions' extremes, since straight edges in
   longitude and latitude never go beyond their ends.
-- `GeodesicEdges`: geodesics bulge poleward, so an edge's highest or
+- `GeodesicEdgeModel`: geodesics bulge poleward, so an edge's highest or
   lowest point may be between its ends (the geodesic from (60, 0) to
   (60, 90) passes 67.8°N); each edge's latitude extreme is found from
   Clairaut's relation, exactly.
-- `RhumbEdges`: a rhumb line keeps one heading, so its latitude only
+- `RhumbEdgeModel`: a rhumb line keeps one heading, so its latitude only
   rises or only falls, and its ends are its extremes.
 
 Geodesic and rhumb edges go the short way in longitude, as point in
@@ -89,7 +89,7 @@ kept as plain numbers too, for boxes that don't cross.
 
       public constructor(edges: EdgeModel) {
         this.edges = edges;
-        this.wraps = !(edges is PlanarEdges);
+        this.wraps = !(edges is PlanarEdgeModel);
       }
 
       public addLat(lat: Float64): Void {
@@ -139,7 +139,7 @@ An arc from longitude `from`, `length` degrees east to `to`.
         if (a.lat.abs() == 90.0 || b.lat.abs() == 90.0) { return; }
         let s = sweep(edges, a, b);
         let model = edges;
-        if (model is GeodesicEdges) {
+        if (model is GeodesicEdgeModel) {
           let r = model.azimuths.inverse(a, b);
           if (s.abs() == 180.0 && (isZero(r.azi1) || r.azi1.abs() == 180.0)) {
             // Along the meridians, over a pole.
@@ -315,8 +315,8 @@ West and east, as a pair.
 
     let latLons(pairs: List<List<Float64>>): List<LatLon> { pairs.map { p => new LatLon(p[0], p[1]) } }
 
-    let boundsGeodesic = new GeodesicEdges(wgs84.geodesic());
-    let boundsRhumb = new RhumbEdges(wgs84.rhumb());
+    let boundsGeodesic = new GeodesicEdgeModel(wgs84.geodesic());
+    let boundsRhumb = new RhumbEdgeModel(wgs84.rhumb());
 
 RFC 7946's own boxes (section 5.2): points in Fiji, either side of the
 antimeridian, and the box across it; without crossing, the
@@ -485,8 +485,8 @@ algebra and from first principles, the geodesic latitudes within
         if (v[0] != "box") { continue; }
         let edges: EdgeModel = when (v[1]) {
           "planar" -> planarEdges;
-          "geodesic" -> new GeodesicEdges(sphere.geodesic());
-          else -> new RhumbEdges(sphere.rhumb());
+          "geodesic" -> new GeodesicEdgeModel(sphere.geodesic());
+          else -> new RhumbEdgeModel(sphere.rhumb());
         };
         let n = v.map { x => x.toFloat64() orelse NaN };
         let points = new ListBuilder<LatLon>();

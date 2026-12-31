@@ -109,13 +109,13 @@ parseGeoJson("{\"type\":\"Point\",\"coordinates\":[0,95]}");
 // geodesics or rhumb lines, which may cross the antimeridian and go
 // around a pole. The top edge runs along 60°N, or north of it.
 let p = new LatLon(61.0, 45.0);
-zone.locate(p, planarEdges);                          // pointOutside
-zone.locate(p, new GeodesicEdges(wgs84.geodesic()));  // pointInside: passes 67.8°N
-zone.contains(new LatLon(60.0, 45.0), new RhumbEdges(wgs84.rhumb()));  // true, on it
+zone.locate(p, planarEdges);                              // pointOutside
+zone.locate(p, new GeodesicEdgeModel(wgs84.geodesic()));  // pointInside: passes 67.8°N
+zone.contains(new LatLon(60.0, 45.0), new RhumbEdgeModel(wgs84.rhumb()));  // true, on it
 
 // Bounding boxes, by edge model too, across the antimeridian when
 // that's narrower; and shapes cut there, as RFC 7946 asks.
-geoJsonBounds(zone, new GeodesicEdges(wgs84.geodesic()));  // 0°N 0°E to 67.8°N 90°E
+geoJsonBounds(zone, new GeodesicEdgeModel(wgs84.geodesic()));  // 0°N 0°E to 67.8°N 90°E
 let ferry = parseGeoJson("{\"type\":\"LineString\",\"coordinates\":[[170,45],[-170,45]]}");
 geoJsonBounds(ferry, planarEdges, true);     // 45°N 170°E to 45°N 170°W
 formatGeoJson(cutGeoJsonAtAntimeridian(ferry, planarEdges));
@@ -162,9 +162,9 @@ Point in polygon ([src/point-in-polygon.temper.md](src/point-in-polygon.temper.m
 `pointOutside`, or `pointOnBoundary`, and `contains` counts the
 boundary in, always for a named edge model: `planarEdges`, straight in
 longitude and latitude as RFC 7946 says GeoJSON's edges are, or
-`GeodesicEdges` and `RhumbEdges` on any ellipsoid, which wrap across
-the antimeridian and around the poles (by the right-hand rule for a
-ring around a pole). Holes, vertices, and rays through vertices are
+`GeodesicEdgeModel` and `RhumbEdgeModel` on any ellipsoid, which wrap
+across the antimeridian and around the poles (by the right-hand rule
+for a ring around a pole). Holes, vertices, and rays through vertices are
 handled, and what counts as on an edge is documented there.
 
 Bounding boxes ([src/bounds.temper.md](src/bounds.temper.md)):

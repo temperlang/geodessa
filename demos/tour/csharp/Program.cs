@@ -85,17 +85,14 @@ if (geojson)
         stderr.Write("geo: not a feature collection\n");
         return 2;
     }
-    // The class and the value share a name in C#, so the value needs
-    // its class's name too.
-    var planar = GeodessaGlobal.PlanarEdges;
-    var box = GeoJsonBounds(collection, planar, true);
+    var box = GeoJsonBounds(collection, PlanarEdges, true);
     Console.Write(box is null ? "bbox      none\n" : $"bbox      {Dms(box.SouthWest)} to {Dms(box.NorthEast)}\n");
     for (var i = 0; i < collection.Features.Count; i++)
     {
         var where = collection.Features[i].Geometry switch
         {
-            Polygon polygon => polygon.Locate(points[0], planar).ToString(),
-            MultiPolygon polygons => polygons.Locate(points[0], planar).ToString(),
+            Polygon polygon => polygon.Locate(points[0], PlanarEdges).ToString(),
+            MultiPolygon polygons => polygons.Locate(points[0], PlanarEdges).ToString(),
             _ => "not an area",
         };
         Console.Write($"feature {i} {where}\n");
