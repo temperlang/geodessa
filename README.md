@@ -174,6 +174,11 @@ where the report gives spheres. See
   of each group, vendored in
   [tests/geodtest](tests/geodtest/GeodTest-sample.dat), and turned into
   Temper by `scripts/geodtest.py`.
+- **Karney's transverse Mercator test set** (Zenodo, CC0): 330 of its
+  points, from the exact projection, vendored in
+  [tests/tmcoords](tests/tmcoords/TMcoords-sample.dat) and turned into
+  Temper by `scripts/tmcoords.py`, with the series' errors measured by
+  distance from the central meridian, out to 90°.
 - **GeographicLib's own cases** (MIT): its twenty test geodesics with
   every output, and its `GeodSolve` regressions (prolate and very
   flattened ellipsoids, poles, the equator, NaN, tiny lines).
@@ -224,9 +229,11 @@ Or on every backend:
 
 After changing the sample or the scripts, regenerate the test cases
 (the full test set, GeodTest.dat, comes from Zenodo,
-doi:10.5281/zenodo.32156):
+doi:10.5281/zenodo.32156, and TMcoords.dat, which `sample` downloads
+if it's missing, doi:10.5281/zenodo.32470):
 
     uv run scripts/geodtest.py [sample GeodTest.dat]
+    uv run scripts/tmcoords.py [sample TMcoords.dat]
     uv run scripts/bodies.py
     uv run scripts/rhumb.py
     uv run scripts/geohash.py
@@ -262,8 +269,9 @@ ECEF and the local frames, `sphere.temper.md` the sphere formulas,
 the projections, `utm.temper.md` UTM and UPS, `mgrs.temper.md` MGRS,
 `geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
 tiles. Each ends with tests of its own code. `geodtest.temper.md` checks
-geodesics against Karney's test set, and `*-cases.temper.md` are
-generated.
+geodesics against Karney's test set, `tmcoords.temper.md` the
+transverse Mercator projection against his test data, and
+`*-cases.temper.md` are generated.
 
 A manual check, not in CI since it needs the network and a C++
 compiler, compares Geodessa's projections, UTM, UPS, and MGRS with
@@ -281,6 +289,6 @@ current, and builds and publishes the site.
 ## License
 
 Apache-2.0 OR MIT, at your option; see [COPYRIGHT](COPYRIGHT).
-GeographicLib's code and cases are MIT, Karney's test set CC0, and the
+GeographicLib's code and cases are MIT, Karney's test sets CC0, and the
 site's coastlines from Natural Earth, public domain; see
 [NOTICE](NOTICE).

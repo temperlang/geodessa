@@ -7,8 +7,9 @@ third flattening `n` as Charles Karney extended them to sixth order
 85, 2011), following GeographicLib's `TransverseMercator` class (MIT;
 see NOTICE). Within 3,900 km of the central meridian the error is
 about 5 nm on the Earth. It grows as `n⁷`: about 6 nm for a flattening
-of 1/100, but 0.7 µm for 1/50. Farther out, accuracy falls off, and
-the projection is singular on the equator 90° from the central
+of 1/100, but 0.7 µm for 1/50. Farther out, accuracy falls off
+([Karney's test data](tmcoords.temper.md) measures how, out to 90°),
+and the projection is singular on the equator 90° from the central
 meridian. There, and for map coordinates far off the map, results are
 infinities or NaN, as GeographicLib's are, except in Python for now:
 Temper's Python translation passes `sinh`, `cosh`, and `exp` straight

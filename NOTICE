@@ -66,6 +66,17 @@ src/geodtest-cases.temper.md is generated from it. The test set is
 dedicated to the public domain under CC0 1.0.
 
 ==============================================================================
+Test data for the transverse Mercator projection
+==============================================================================
+
+tests/tmcoords/TMcoords-sample.dat holds every 1,000th line of the
+random group and every 100th line of each other standard-convention
+group of TMcoords.dat from Charles F. F. Karney, "Test data for the
+transverse Mercator projection" (Zenodo, 2009, doi:10.5281/zenodo.32470),
+unchanged; src/tmcoords-cases.temper.md is generated from it. The test
+data is dedicated to the public domain under CC0 1.0.
+
+==============================================================================
 Published examples
 ==============================================================================
 

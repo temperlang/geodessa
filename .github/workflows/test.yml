@@ -179,7 +179,8 @@ jobs:
           python3 demos/run.py lua
 
   # src/*-cases.temper.md are generated, from
-  # tests/geodtest/GeodTest-sample.dat, by numerical integration, by an
+  # tests/geodtest/GeodTest-sample.dat and
+  # tests/tmcoords/TMcoords-sample.dat, by numerical integration, by an
   # independent geohash implementation, by GeographicLib's JavaScript
   # DMS, and from first principles in decimal arithmetic for UTM, UPS,
   # and MGRS; regenerating them must change nothing.
@@ -198,6 +199,7 @@ jobs:
       - name: Regenerate the test cases
         run: |
           uv run --python 3.11 scripts/geodtest.py
+          uv run --python 3.11 scripts/tmcoords.py
           uv run --python 3.11 scripts/bodies.py
           uv run --python 3.11 scripts/rhumb.py
           uv run --python 3.11 scripts/geohash.py
