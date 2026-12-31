@@ -86,6 +86,52 @@ src/tiles.temper.md the quadkey example of Microsoft's "Bing Maps
 Tile System" article. Only those values are used.
 
 ==============================================================================
+Redis
+==============================================================================
+
+src/geohash-redis.temper.md follows the arithmetic of Redis's
+src/geohash.c and the GEOHASH command in its src/geo.c, read at commit
+2c5cf6da318c4f6ba4d9ad4528ce8f401c336ec0 (github.com/redis/redis) and
+the same at tag 7.2.0 (commit 29622276ecd7b74312798e6772744858a8a6f9bf).
+Its test "Redis's own results for its tests' points" uses the points
+GEOADD'ed in tests/unit/geo.tcl at tag 7.2.0, and the scores, positions,
+and strings Redis's geohash.c gave them when compiled and run; one
+string is also that test's own. Only those values are used; no Redis
+code is included. Redis 7.2 and earlier are under the BSD 3-clause
+license:
+
+  Copyright (c) 2006-2020, Salvatore Sanfilippo
+  Copyright (c) 2013-2014, yinqiwen
+  Copyright (c) 2014, Matt Stancliff
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+  * Neither the name of Redis nor the names of its contributors may be
+    used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+  OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
 Natural Earth
 ==============================================================================
 

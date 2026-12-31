@@ -73,7 +73,8 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   exact on every backend; vectors from an independent implementation.
   Redis's 52-bit form (`geohash-redis.temper.md`): GEOADD's scores,
   GEOPOS's cells, and GEOHASH's strings, both ways, by Redis's own
-  arithmetic; and covering a box with cells (`geohash-cover.temper.md`)
+  arithmetic, checked against its code run on its tests' points; and
+  covering a box with cells (`geohash-cover.temper.md`)
   at a length, or the longest within a cell budget, sorted, across the
   antimeridian and at the poles.
 - Web Mercator (`tiles.temper.md`): tiles, pixels, bounds, quadkeys,
@@ -94,8 +95,8 @@ Left to do:
 - **Coordinate strings:** checking the DMS rules against
   GeographicLib's own DMS tests (its JavaScript package,
   geographiclib-dms, MIT, would need approval to fetch).
-- **Geohash:** cross-checks against more implementations (Redis's
-  own tests, and other libraries' covers).
+- **Geohash:** cross-checks against more implementations (other
+  libraries' covers).
 - **Site:** built: a live globe (geodesic, rhumb line, and sphere
   between two points, or a polygon's area, on Earth, the Moon, Mars, or
   Saturn, with Natural Earth's coastlines), the tour in every language,

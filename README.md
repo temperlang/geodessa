@@ -198,7 +198,8 @@ where the report gives spheres. See
   `scripts/geohash.py` (bounds, neighbors, Redis's 52-bit scores by
   Redis's arithmetic, and covers from cell indexes), with Wikipedia's
   and Redis's published examples (GEOADD's scores, GEOPOS's positions,
-  and GEOHASH's strings for Palermo and Catania).
+  and GEOHASH's strings for Palermo and Catania), and Redis's own
+  results, from its geohash.c compiled and run, for its tests' points.
 - **Tiles** from the OpenStreetMap wiki's formula and Microsoft's
   quadkey example.
 - **Coordinate strings** against GeographicLib's own DMS code (its

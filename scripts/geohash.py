@@ -155,7 +155,7 @@ REDIS_STEP = 26
 
 def redis_offset(v, lo, hi):
     """Redis's `(v - lo) / (hi - lo) * 2^26`, truncated; the top edge,
-    which would carry into a 27th bit, kept in the last cell."""
+    which Redis carries into a 27th bit, kept in the last cell."""
     return min(int((v - lo) / (hi - lo) * (1 << REDIS_STEP)), (1 << REDIS_STEP) - 1)
 
 

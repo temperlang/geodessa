@@ -20,8 +20,11 @@ puts it. Every step is exact in Float64 and Int64 on every backend.
 GEOADD's score for a point, or an `InvalidGeohash` for a latitude
 beyond Redis's limits or a longitude that isn't finite. Longitudes
 wrap, as `geohashEncode`'s do, where GEOADD would refuse those beyond
-±180. The top edges, latitude 85.05112878 and longitude 180, which
-would carry into a 27th bit, go in the last cell.
+±180. The top edges, latitude 85.05112878 and longitude 180, go in the
+last cell. Redis's own arithmetic carries them into a 27th bit, giving
+a score past 2^52 (6755399441055744 for latitude 85.05112878 at
+longitude 0), outside its own searches' ranges; `geohashRedisDecode`
+refuses those scores.
 
     export let geohashRedisEncode(point: LatLon): Int64 throws GeodessaError {
       let lat = point.lat;
@@ -129,9 +132,10 @@ cells are finer in latitude). An `InvalidGeohash` for a bad letter, as
 
 ## Tests
 
-Redis's documented examples, then the [generated
-cases](geohash-redis-cases.temper.md) from an independent
-implementation of Redis's arithmetic, which must match exactly.
+Redis's documented examples, Redis's own results for the points in
+its tests, then the [generated cases](geohash-redis-cases.temper.md)
+from an independent implementation of Redis's arithmetic, which must
+match exactly.
 
     class GeohashRedisCase(
       public lat: Float64,
@@ -151,7 +155,8 @@ implementation of Redis's arithmetic, which must match exactly.
 
     test("Redis's documented examples") {
       // The GEOADD, GEOPOS, and GEOHASH pages' Sicily: Palermo and
-      // Catania's scores, positions, and strings.
+      // Catania's scores, positions, and strings, as Redis's own code
+      // gives them.
       let palermo = redisScore(38.115556, 13.361389);
       let catania = redisScore(37.502669, 15.087269);
       assert(palermo == 3479099956230698i64) { palermo.toString() }
@@ -162,6 +167,57 @@ implementation of Redis's arithmetic, which must match exactly.
       assert(near(c.lon, 15.08726745843887329, 1.0e-14) && near(c.lat, 37.50266842333162032, 1.0e-14));
       assert((geohashRedisToString(palermo) orelse panic()) == "sqc8b49rny0");
       assert((geohashRedisToString(catania) orelse panic()) == "sqdtr74hyu0");
+    }
+
+    class RedisRun(
+      public lat: Float64,
+      public lon: Float64,
+      public score: Int64,
+      public posLat: Float64,
+      public posLon: Float64,
+      public text: String,
+    ) {}
+
+    test("Redis's own results for its tests' points") {
+      // The points GEOADD'ed in Redis 7.2.0's tests/unit/geo.tcl, with
+      // the GEOADD score, GEOPOS position, and GEOHASH string that
+      // Redis's geohash.c gives them, compiled and run (BSD-3-Clause;
+      // see NOTICE). The first string is also the test's own.
+      let runs = [
+        new RedisRun(42.6, -5.6, 2157242200379188i64, 42.60000027892573, -5.599999129772186, "ezs42e44yx0"),
+        new RedisRun(20.0, 10.0, 3403951602136190i64, 20.000000589104864, 10.000002086162567, "s5x1g8cu2y0"),
+        new RedisRun(40.0, 30.0, 3508689552503666i64, 39.99999991084916, 30.00000089406967, "sxj7d9v2fs0"),
+        new RedisRun(40.747533, -73.9454966, 1791875804419201i64, 40.74753227099793, -73.94549578428268, "dr5rv3fe940"),
+        new RedisRun(40.7648057, -73.9733487, 1791875761332224i64, 40.76480639569882, -73.97334784269333, "dr5rutn20n0"),
+        new RedisRun(40.7362513, -73.9903085, 1791875485187452i64, 40.73625022711771, -73.99031013250351, "dr5rsrccug0"),
+        new RedisRun(40.7126674, -74.0131604, 1791873972053020i64, 40.712667181451216, -74.0131625533104, "dr5reg922r0"),
+        new RedisRun(40.6428986, -73.7858139, 1791895905559723i64, 40.64289898154042, -73.78581315279007, "dr5x0yyf1c0"),
+        new RedisRun(40.7498929, -73.9375699, 1791875830079666i64, 40.74989209639727, -73.93757253885269, "dr5rvd233d0"),
+        new RedisRun(40.7480973, -73.9564142, 1791875796750882i64, 40.748097513816454, -73.9564123749733, "dr5rv1fwfe0"),
+        new RedisRun(-54.53450419804768, -47.27161377668381, 685647598953376i64, -54.53450419804768, -47.27161377668381, "4yq3u23c7x0"),
+        new RedisRun(85.0, -0.15307903289794922, 2251798857483664i64, 84.99999965213439, -0.15307635068893433, "gzpgs9b8ch0"),
+        new RedisRun(85.00019260486917, 0.3515625, 3753008005464064i64, 85.00019229094251, 0.3515651822090149, "up0781b4000"),
+        new RedisRun(85.0, -4.952119588851929, 2251077949042584i64, 84.99999965213439, -4.952116906642914, "gzh7x3cbzk0"),
+        new RedisRun(85.0511, 11.25, 3761795782497552i64, 85.05109963070666, 11.250002682209015, "ur05b504840"),
+        new RedisRun(65.50900022111811, -45.0, 2181723417036033i64, 65.50900022111811, -44.999997317790985, "g58h8j81840"),
+        new RedisRun(85.0511, 90.0, 4315949642896656i64, 85.05109963070666, 90.00000268220901, "yp05b504840"),
+        new RedisRun(65.0, 45.0, 3870371397046292i64, 65.00000033039011, 45.000002682209015, "v581b0bh2n0"),
+        new RedisRun(85.05, -135.0, 1641937364062212i64, 85.04999956172351, -134.99999731779099, "cp05b4bh0j0"),
+        new RedisRun(38.788135, 12.758489, 3479273021651468i64, 38.78813451624225, 12.75848776102066, "sqchdm4mq20"),
+        new RedisRun(38.788135, 17.24151, 3481342659049484i64, 38.78813451624225, 17.241510450839996, "squk8m4vk20"),
+        new RedisRun(36.0, 179.5, 4217626865679811i64, 35.99999953955607, 179.50000137090683, "xyrsu9egjn0"),
+        new RedisRun(36.0, -179.5, 1215245657118569i64, 35.99999953955607, -179.50000137090683, "8n2kg3s54y0"),
+        new RedisRun(37.7943, -122.407107, 1367860682352358i64, 37.79430076631936, -122.40710645914078, "9q8zn81zg80"),
+        new RedisRun(37.7943, -122.227336, 1367953026114662i64, 37.79430076631936, -122.22733408212662, "9q9p48hzb80"),
+      ];
+      for (let r of runs) {
+        let score = redisScore(r.lat, r.lon);
+        assert(score == r.score) { "${r.lat.toString()}, ${r.lon.toString()}: ${score.toString()}" }
+        let p = (geohashRedisDecode(score) orelse panic()).center;
+        assert(p.lat == r.posLat && p.lon == r.posLon) { score.toString() }
+        let text = geohashRedisToString(score) orelse panic();
+        assert(text == r.text) { "${score.toString()}: ${text} != ${r.text}" }
+      }
     }
 
     test("generated Redis cases: scores, cells, strings") {
