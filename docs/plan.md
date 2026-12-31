@@ -71,6 +71,11 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   height without a CRS, both common.
 - Geohash (`geohash.temper.md`): encode, decode to bounds, neighbors,
   exact on every backend; vectors from an independent implementation.
+  Redis's 52-bit form (`geohash-redis.temper.md`): GEOADD's scores,
+  GEOPOS's cells, and GEOHASH's strings, both ways, by Redis's own
+  arithmetic; and covering a box with cells (`geohash-cover.temper.md`)
+  at a length, or the longest within a cell budget, sorted, across the
+  antimeridian and at the poles.
 - Web Mercator (`tiles.temper.md`): tiles, pixels, bounds, quadkeys,
   parents and children, EPSG:3857 meters, with the latitude clamp.
 - Projections: transverse Mercator by Krüger's sixth-order series
@@ -89,8 +94,8 @@ Left to do:
 - **Coordinate strings:** checking the DMS rules against
   GeographicLib's own DMS tests (its JavaScript package,
   geographiclib-dms, MIT, would need approval to fetch).
-- **Geohash:** Redis's 52-bit integer form, covering a box with cells,
-  and cross-checks against more implementations.
+- **Geohash:** cross-checks against more implementations (Redis's
+  own tests, and other libraries' covers).
 - **Site:** built: a live globe (geodesic, rhumb line, and sphere
   between two points, or a polygon's area, on Earth, the Moon, Mars, or
   Saturn, with Natural Earth's coastlines), the tour in every language,

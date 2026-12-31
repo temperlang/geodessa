@@ -14,7 +14,8 @@ and `f`, oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER
 frames, the classic sphere formulas, Karney's inverse and direct
 geodesics with waypoints, reduced length, and area under a geodesic,
 geodesic polygon areas and perimeters, rhumb lines, coordinate strings
-(DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes, and
+(DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes (with
+Redis's 52-bit scores, and boxes covered with cells), and
 Web Mercator tiles. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
@@ -83,8 +84,12 @@ utm.convergence;  // -0.32942…°, and utm.scale 0.99963…
 toMgrs(new LatLon(33.3, 44.4), 5);                    // "38SMB4414084706"
 fromUtmUps(parseMgrs("38SMB4488").utmUps).point;      // 33.33423…, 44.40362…
 
-// Geohashes and map tiles.
+// Geohashes, Redis's scores, boxes covered with cells, and map tiles.
 geohashEncode(new LatLon(57.64911, 10.40744), 11);        // "u4pruydqqvj"
+geohashRedisEncode(new LatLon(38.115556, 13.361389));     // 3479099956230698, as GEOADD
+let soho = new LatLonBounds(new LatLon(51.51, -0.14), new LatLon(51.52, -0.13));
+geohashCover(soho, geohashCoverLength(soho, 16), 16);
+// ["gcpvhc", "gcpvhf", "gcpvj1", "gcpvj4"], length 6; 7 needs more
 latLonToTile(new LatLon(51.5074, -0.1278), 15).quadkey(); // "031313131130100"
 ```
 
@@ -190,8 +195,10 @@ where the report gives spheres. See
 - **Rhumb lines** by numerical integration in `scripts/rhumb.py`, on
   five ellipsoids, and lines through the poles.
 - **Geohashes** from an independent Python implementation in
-  `scripts/geohash.py` (bounds and neighbors too), with Wikipedia's and
-  Redis's published examples.
+  `scripts/geohash.py` (bounds, neighbors, Redis's 52-bit scores by
+  Redis's arithmetic, and covers from cell indexes), with Wikipedia's
+  and Redis's published examples (GEOADD's scores, GEOPOS's positions,
+  and GEOHASH's strings for Palermo and Catania).
 - **Tiles** from the OpenStreetMap wiki's formula and Microsoft's
   quadkey example.
 - **Coordinate strings** against GeographicLib's own DMS code (its
@@ -267,7 +274,9 @@ ECEF and the local frames, `sphere.temper.md` the sphere formulas,
 `iso6709.temper.md` ISO 6709 strings,
 `transverse-mercator.temper.md` and `polar-stereographic.temper.md`
 the projections, `utm.temper.md` UTM and UPS, `mgrs.temper.md` MGRS,
-`geohash.temper.md` geohashes, and `tiles.temper.md` Web Mercator
+`geohash.temper.md` geohashes, `geohash-redis.temper.md` Redis's
+form of them, `geohash-cover.temper.md` covering boxes with them, and
+`tiles.temper.md` Web Mercator
 tiles. Each ends with tests of its own code. `geodtest.temper.md` checks
 geodesics against Karney's test set, `tmcoords.temper.md` the
 transverse Mercator projection against his test data, and
