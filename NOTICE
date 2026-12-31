@@ -132,6 +132,20 @@ license:
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
+RFC 7946
+==============================================================================
+
+src/geojson.temper.md's tests use the GeoJSON examples of RFC 7946,
+"The GeoJSON Format" (H. Butler, M. Daly, A. Doyle, S. Gillies,
+S. Hagen, T. Schaub, 2016; https://www.rfc-editor.org/rfc/rfc7946),
+from its sections 1.5, 3.1.9, and 5 and Appendix A, one with
+properties added where the RFC elides them. Copyright (c) 2016 IETF
+Trust and the persons identified as the document authors. All rights
+reserved. Code components of IETF documents are licensed under the
+Simplified BSD License, as described in section 4.e of the Trust Legal
+Provisions (https://trustee.ietf.org/license-info).
+
+==============================================================================
 Natural Earth
 ==============================================================================
 

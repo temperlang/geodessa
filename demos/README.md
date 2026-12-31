@@ -25,7 +25,7 @@ First build the libraries from the repo's top, with
     temper build -b cpp -b csharp -b java -b js -b lua -b py -b rust
 
 Each tour uses the generated library in `temper.out/` by relative path,
-beside Temper's runtime. Build and run one from its directory:
+beside Temper's runtime and std. Build and run one from its directory:
 
 | Language | In `tour/…` | Commands |
 |---|---|---|

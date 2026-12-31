@@ -99,6 +99,7 @@ AREA_CHIPS = [
 IMPORTS = {
     "geodessa": "geodessa/index.js",
     "@temperlang/core": "temper-core/index.js",
+    "@temperlang/std/json": "std/json.js",
 }
 ENTRIES = ["geodessa"]
 

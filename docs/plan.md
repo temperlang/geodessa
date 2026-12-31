@@ -2,8 +2,8 @@
 
 Geodessa is geospatial math and formats in pure Temper: one source,
 the same results in C++, C#, Java, JavaScript, Lua, Python, and Rust.
-Most of phase 1 is built (see [Status](#status)); the rest is a plan,
-and open to change.
+Most of phase 1 is built, and phase 2 has begun (see
+[Status](#status)); the rest is a plan, and open to change.
 
 ## Why
 
@@ -85,6 +85,14 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   (standard and forced zones, Norway and Svalbard, limits); MGRS
   strings both ways, every precision, with the band checks; checked
   against cases computed independently in 50-digit arithmetic.
+- GeoJSON (`geojson.temper.md`): RFC 7946 read from text or std/json
+  trees, checked by every rule a parser can check, with the JSON path
+  of any problem, and written back the same on every backend; foreign
+  members kept; windings reported and fixed on request.
+- Point in polygon (`point-in-polygon.temper.md`) with a named edge
+  model: planar (GeoJSON's), geodesic, or rhumb, holes and
+  multipolygons, a defined boundary, and geodesic and rhumb rings
+  across the antimeridian and around the poles.
 
 ## Phase 1: geodesics and points
 
@@ -121,9 +129,14 @@ Left to do:
 ## Later phases
 
 2. **Shapes and GeoJSON:** GeoJSON (RFC 7946) parse, validate, and
-   format; point in polygon with an explicit edge model (planar,
-   geodesic, rhumb); antimeridian boxes and cutting; winding;
-   simplification; clipping; robust predicates.
+   format, winding, and point in polygon with an explicit edge model
+   (planar, geodesic, rhumb) are built. Next: antimeridian boxes and
+   cutting (GeoJSON's way to write shapes across it), bounding boxes
+   computed from shapes, robust predicates (exact orientation, so
+   points within rounding of a planar edge are decided exactly),
+   checking that holes lie inside their exterior ring, simplification,
+   and clipping. Faster repeated point in polygon tests (an index of
+   edges by latitude) when big polygons call for it.
 3. **Cells:** Open Location Code, S2-compatible cell IDs,
    H3-compatible indexing, each with its official test data
    (implemented from published formats, not translated code, given
@@ -149,8 +162,9 @@ Vincenty (mentioned only to show where it fails); units and time zones.
 
 ## Open questions
 
-1. Point in polygon's default edge model: none (always explicit), or
-   planar, as GeoJSON reads?
+1. Point in polygon's default edge model: none for now (always
+   explicit, `planarEdges` being what GeoJSON reads); keep it that way,
+   or default to planar?
 2. S2 and H3 compatibility under Apache-2.0 OR MIT: clean-room from
    documents, or Apache-only modules?
 3. hypot, cbrt, atanh, and Float64 bit casts: core additions, or
@@ -159,3 +173,9 @@ Vincenty (mentioned only to show where it fails); units and time zones.
 5. The IAU body radii were transcribed from the 2015 report's tables;
    check them against the report itself (and any newer report) before
    1.0.
+6. GeoJSON positions with a fourth number or more: refused now (RFC
+   7946 lets parsers ignore them, but ignoring them loses data on a
+   round trip); keep them instead, as extra numbers on a `Position`?
+7. Generic names (`Point`, `Polygon`, `Feature`) for the GeoJSON
+   objects, meant as Geodessa's shapes for WKT and WKB later too: keep
+   them, or prefix them (`GeoJsonPoint`)?

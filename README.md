@@ -8,15 +8,17 @@ method fails. It's pure Temper, so C++, C#, Java, JavaScript, Lua,
 Python, and Rust get the same results, checked on each against
 Karney's own test set.
 
-**Status: early; phase 1 of [the plan](docs/plan.md) is nearly done.**
+**Status: early; phase 1 of [the plan](docs/plan.md) is nearly done,
+and phase 2 has begun.**
 What works now: ellipsoids (WGS84, GRS80, other bodies, or any `a`
 and `f`, oblate or prolate), geodetic ⇄ ECEF, local ENU, NED, and AER
 frames, the classic sphere formulas, Karney's inverse and direct
 geodesics with waypoints, reduced length, and area under a geodesic,
 geodesic polygon areas and perimeters, rhumb lines, coordinate strings
 (DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes (with
-Redis's 52-bit scores, and boxes covered with cells), and
-Web Mercator tiles. Geodessa stays
+Redis's 52-bit scores, and boxes covered with cells),
+Web Mercator tiles, GeoJSON read, checked, and written, and point in
+polygon with planar, geodesic, or rhumb edges. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
@@ -91,6 +93,24 @@ let soho = new LatLonBounds(new LatLon(51.51, -0.14), new LatLon(51.52, -0.13));
 geohashCover(soho, geohashCoverLength(soho, 16), 16);
 // ["gcpvhc", "gcpvhf", "gcpvj1", "gcpvj4"], length 6; 7 needs more
 latLonToTile(new LatLon(51.5074, -0.1278), 15).quadkey(); // "031313131130100"
+
+// GeoJSON, longitude first in the text but never in Temper, checked
+// against RFC 7946 with the path of any problem.
+let zone = parseGeoJson(
+  "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[90,0],[90,60],[0,60],[0,0]]]}",
+) as Polygon;
+zone.rings[0][1].point;   // 0.0, 90.0
+formatGeoJson(zone);      // {"type":"Polygon","coordinates":[[[0.0,0.0],[90.0,0.0],…
+parseGeoJson("{\"type\":\"Point\",\"coordinates\":[0,95]}");
+// InvalidGeoJson: latitude must be in [-90, 90] at $['coordinates'][1]
+
+// Point in polygon, edges named: planar, as GeoJSON reads them, or
+// geodesics or rhumb lines, which may cross the antimeridian and go
+// around a pole. The top edge runs along 60°N, or north of it.
+let p = new LatLon(61.0, 45.0);
+zone.locate(p, planarEdges);                          // pointOutside
+zone.locate(p, new GeodesicEdges(wgs84.geodesic()));  // pointInside: passes 67.8°N
+zone.contains(new LatLon(60.0, 45.0), new RhumbEdges(wgs84.rhumb()));  // true, on it
 ```
 
 Points are objects, `LatLon` (or `GeodeticPoint`, with a height),
@@ -112,6 +132,31 @@ saying what's wrong with a string. `toUtmUps` takes an optional zone:
 `upsZone`, or `standardUtmZone` for UTM even near the poles.
 `wgs84.transverseMercator(k0)` and `wgs84.polarStereographic(k0)` give
 the projections themselves, on any ellipsoid.
+
+GeoJSON ([src/geojson.temper.md](src/geojson.temper.md)):
+`parseGeoJson` reads text, and `geoJsonFromTree` a std/json tree, into
+`Point`, `MultiPoint`, `LineString`, `MultiLineString`, `Polygon`,
+`MultiPolygon`, `GeometryCollection`, `Feature`, or
+`FeatureCollection`, whose positions are `Position`s, a `LatLon` and
+an optional altitude. Every rule of RFC 7946 a parser can check is
+checked (types, positions, closed rings, bounding boxes, members that
+belong to other kinds of objects), and a problem throws an
+`InvalidGeoJson` with the JSON path of the value at fault. Foreign
+members are kept, in order. `formatGeoJson` and `geoJsonToTree` check
+the same rules and write the same bytes on every backend, round trips
+included. Windings the other way from RFC 7946's right-hand rule are
+reported (`geoJsonWindingProblems`) and fixed on request
+(`rewindGeoJson`), not refused, as RFC 7946 asks.
+
+Point in polygon ([src/point-in-polygon.temper.md](src/point-in-polygon.temper.md)):
+`Polygon.locate` and `MultiPolygon.locate` give `pointInside`,
+`pointOutside`, or `pointOnBoundary`, and `contains` counts the
+boundary in, always for a named edge model: `planarEdges`, straight in
+longitude and latitude as RFC 7946 says GeoJSON's edges are, or
+`GeodesicEdges` and `RhumbEdges` on any ellipsoid, which wrap across
+the antimeridian and around the poles (by the right-hand rule for a
+ring around a pole). Holes, vertices, and rays through vertices are
+handled, and what counts as on an edge is documented there.
 
 ## Accuracy
 
@@ -220,6 +265,17 @@ where the report gives spheres. See
   projections, so none of these come from it. Then GeographicLib's own
   cases (MIT): its `GeoConvert` and `TransverseMercatorProj`
   regressions, its documented examples, and its `MGRS::Check`.
+- **GeoJSON** by RFC 7946's own examples (IETF Trust, BSD), parsed,
+  formatted, and parsed again, and about 60 hand-written invalid
+  objects, each with its message and path; numbers checked to be
+  written the same on every backend.
+- **Point in polygon** by `scripts/pip.py`: 1,140 points in 36
+  polygons, planar ones in exact rational arithmetic with a ray east
+  (Geodessa's goes north), geodesic and rhumb ones on a sphere by
+  vector algebra and Mercator coordinates, near the poles and across the
+  antimeridian; and hand-written cases (rays through vertices, holes,
+  polar caps, rings through a pole) and points a meter either side of
+  each edge of geodesic polygons on WGS84.
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
@@ -246,6 +302,7 @@ if it's missing, doi:10.5281/zenodo.32470):
     uv run scripts/rhumb.py
     uv run scripts/geohash.py
     uv run scripts/utm.py
+    uv run scripts/pip.py
     npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
 The tour in [demos/](demos/README.md), the same small program in every

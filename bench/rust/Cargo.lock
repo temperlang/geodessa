@@ -13,6 +13,7 @@ name = "geodessa"
 version = "0.1.0"
 dependencies = [
  "temper-core",
+ "temper-std",
 ]
 
 [[package]]
@@ -43,4 +44,11 @@ name = "temper-core"
 version = "0.7.0-alpha.0.0"
 dependencies = [
  "indexmap",
+]
+
+[[package]]
+name = "temper-std"
+version = "0.7.0-alpha.0.0"
+dependencies = [
+ "temper-core",
 ]

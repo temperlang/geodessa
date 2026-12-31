@@ -33,7 +33,7 @@ PROBLEMS = 1000
 
 
 def java_build():
-    sources = [str(p) for lib in ("temper-core", "geodessa") for p in (OUT / "java" / lib / "src/main/java").rglob("*.java")]
+    sources = [str(p) for lib in ("temper-core", "std", "geodessa") for p in (OUT / "java" / lib / "src/main/java").rglob("*.java")]
     listing = BENCH / "build" / "java-sources.txt"
     listing.write_text("\n".join(sources + [str(BENCH / "java" / "Bench.java")]) + "\n")
     return [["javac", "-nowarn", "-encoding", "UTF-8", "-d", str(BENCH / "build" / "java"), f"@{listing}"]]

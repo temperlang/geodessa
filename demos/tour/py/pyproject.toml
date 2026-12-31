@@ -2,9 +2,9 @@
 name = "geodessa-tour"
 version = "0.0.0"
 requires-python = ">=3.11"
-# Temper's runtime too, so its source below applies, not PyPI's older
-# release.
-dependencies = ["geodessa", "temper-core"]
+# Temper's runtime and std too, so their sources below apply, not PyPI's
+# older releases.
+dependencies = ["geodessa", "temper-core", "temper-std"]
 
 [tool.uv]
 package = false
@@ -13,3 +13,4 @@ package = false
 [tool.uv.sources]
 geodessa = { path = "../../../temper.out/py/geodessa", editable = true }
 temper-core = { path = "../../../temper.out/py/temper-core", editable = true }
+temper-std = { path = "../../../temper.out/py/std", editable = true }
