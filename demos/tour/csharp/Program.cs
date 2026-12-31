@@ -7,6 +7,9 @@
 // radius, for comparison. Given `--area` and three or more points, it
 // prints the area and perimeter of the polygon they make, with geodesic
 // edges.
+// Given `--geojson`, a GeoJSON feature collection, and a point, it
+// prints the collection's bounding box, and where the point is in each
+// feature's polygons.
 //
 // The same program exists for each language Geodessa supports, and they all
 // print the same text for the same arguments. See demos/README.md for how
@@ -20,7 +23,7 @@ using System.Text;
 using Geodessa;
 using static Geodessa.GeodessaGlobal;
 
-const string usage = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+const string usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
 // Prints UTF-8, whatever the console's encoding.
 Console.OutputEncoding = new UTF8Encoding(false);
@@ -33,8 +36,9 @@ static string Fixed(double x, int digits) => x.ToString("F" + digits, CultureInf
 static string Dms(LatLon point) => $"{FormatLatitude(point.Lat, DmsSeconds, 1)} {FormatLongitude(point.Lon, DmsSeconds, 1)}";
 
 var area = args.Length > 0 && args[0] == "--area";
-var texts = area ? args.Skip(1).ToArray() : args;
-if (area ? texts.Length < 3 : texts.Length != 2)
+var geojson = args.Length > 0 && args[0] == "--geojson";
+var texts = geojson ? args.Skip(2).ToArray() : area ? args.Skip(1).ToArray() : args;
+if (geojson ? args.Length != 3 : area ? texts.Length < 3 : texts.Length != 2)
 {
     stderr.Write(usage);
     return 2;
@@ -58,6 +62,47 @@ foreach (var text in texts)
     }
 }
 // end snippet
+
+if (geojson)
+{
+    // snippet: geojson
+    // GeoJSON, checked by RFC 7946's rules, with the path of any problem;
+    // its bounding box, across the antimeridian when that's narrower; and
+    // where the point is in each feature's polygons, their edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    IGeoJson parsed;
+    try
+    {
+        parsed = ParseGeoJson(args[1]);
+    }
+    catch (InvalidGeoJson error)
+    {
+        stderr.Write($"geo: {error}\n");
+        return 2;
+    }
+    if (parsed is not FeatureCollection collection)
+    {
+        stderr.Write("geo: not a feature collection\n");
+        return 2;
+    }
+    // The class and the value share a name in C#, so the value needs
+    // its class's name too.
+    var planar = GeodessaGlobal.PlanarEdges;
+    var box = GeoJsonBounds(collection, planar, true);
+    Console.Write(box is null ? "bbox      none\n" : $"bbox      {Dms(box.SouthWest)} to {Dms(box.NorthEast)}\n");
+    for (var i = 0; i < collection.Features.Count; i++)
+    {
+        var where = collection.Features[i].Geometry switch
+        {
+            Polygon polygon => polygon.Locate(points[0], planar).ToString(),
+            MultiPolygon polygons => polygons.Locate(points[0], planar).ToString(),
+            _ => "not an area",
+        };
+        Console.Write($"feature {i} {where}\n");
+    }
+    // end snippet
+    return 0;
+}
 
 var geod = Wgs84.Geodesic();
 if (area)

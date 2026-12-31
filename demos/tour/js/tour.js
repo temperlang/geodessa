@@ -7,15 +7,33 @@
 // radius, for comparison. Given `--area` and three or more points, it
 // prints the area and perimeter of the polygon they make, with geodesic
 // edges.
+// Given `--geojson`, a GeoJSON feature collection, and a point, it
+// prints the collection's bounding box, and where the point is in each
+// feature's polygons.
 //
 // The same program exists for each language Geodessa supports, and they
 // all print the same text for the same arguments. See demos/README.md for
 // how to run them.
 
 import process from "node:process";
-import { InvalidCoordinate, Sphere, dmsSeconds, formatLatitude, formatLongitude, parseLatLon, wgs84 } from "geodessa";
+import {
+  FeatureCollection,
+  InvalidCoordinate,
+  InvalidGeoJson,
+  MultiPolygon,
+  Polygon,
+  Sphere,
+  dmsSeconds,
+  formatLatitude,
+  formatLongitude,
+  geoJsonBounds,
+  parseGeoJson,
+  parseLatLon,
+  planarEdges,
+  wgs84,
+} from "geodessa";
 
-const usage = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+const usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
 // A point as degrees, minutes, and seconds, to a tenth of a second.
 function dms(point) {
@@ -30,8 +48,9 @@ function signed(x, digits) {
 function main() {
   const args = process.argv.slice(2);
   const area = args[0] === "--area";
-  const texts = area ? args.slice(1) : args;
-  if (area ? texts.length < 3 : texts.length !== 2) {
+  const geojson = args[0] === "--geojson";
+  const texts = geojson ? args.slice(2) : area ? args.slice(1) : args;
+  if (geojson ? args.length !== 3 : area ? texts.length < 3 : texts.length !== 2) {
     process.stderr.write(usage);
     return 2;
   }
@@ -51,6 +70,35 @@ function main() {
     }
   }
   // end snippet
+
+  if (geojson) {
+    // snippet: geojson
+    // GeoJSON, checked by RFC 7946's rules, with the path of any problem;
+    // its bounding box, across the antimeridian when that's narrower; and
+    // where the point is in each feature's polygons, their edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    let collection;
+    try {
+      collection = parseGeoJson(args[1]);
+    } catch (error) {
+      if (!(error instanceof InvalidGeoJson)) throw error;
+      process.stderr.write(`geo: ${error.toString()}\n`);
+      return 2;
+    }
+    if (!(collection instanceof FeatureCollection)) {
+      process.stderr.write("geo: not a feature collection\n");
+      return 2;
+    }
+    const box = geoJsonBounds(collection, planarEdges, true);
+    console.log(box ? `bbox      ${dms(box.southWest)} to ${dms(box.northEast)}` : "bbox      none");
+    collection.features.forEach((feature, i) => {
+      const shape = feature.geometry;
+      const inArea = shape instanceof Polygon || shape instanceof MultiPolygon;
+      console.log(`feature ${i} ${inArea ? shape.locate(points[0], planarEdges).toString() : "not an area"}`);
+    });
+    // end snippet
+    return 0;
+  }
 
   const geod = wgs84.geodesic();
   if (area) {

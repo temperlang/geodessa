@@ -7,3 +7,5 @@ publish = false
 [dependencies]
 # Built by `temper build` at the repo's top.
 geodessa = { path = "../../../temper.out/rust/geodessa" }
+# Temper's runtime, for `cast`, which tells which kind of GeoJSON it is.
+temper-core = { path = "../../../temper.out/rust/temper-core" }

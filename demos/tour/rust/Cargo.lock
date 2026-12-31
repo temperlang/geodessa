@@ -51,4 +51,5 @@ name = "tour"
 version = "0.0.0"
 dependencies = [
  "geodessa",
+ "temper-core",
 ]

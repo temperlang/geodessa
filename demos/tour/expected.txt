@@ -40,6 +40,13 @@ area      24952.306 km²
 perimeter 631.820 km, 4 points
 (exit status 0)
 
+$ geo --geojson '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[180,40],[180,50],[170,50],[170,40],[180,40]]],[[[-170,40],[-170,50],[-180,50],[-180,40],[-170,40]]]]},"properties":null},{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[177,-18.3],[178.7,-18.3],[178.7,-17.3],[177,-17.3],[177,-18.3]]]},"properties":null},{"type":"Feature","geometry":{"type":"Point","coordinates":[178.4,-18.1]},"properties":null}]}' '45 -175'
+bbox      18°18′00.0″S 170°00′00.0″E to 50°00′00.0″N 170°00′00.0″W
+feature 0 inside
+feature 1 outside
+feature 2 not an area
+(exit status 0)
+
 $ geo '40.6 -73.8' '49.0 N 2.55 Q'
 (standard error)
 geo: unexpected character at 12
@@ -56,6 +63,11 @@ geo: latitude must be in [-90, 90]
 
 $ geo '40.6 -73.8'
 (standard error)
-usage: geo FROM TO | geo --area POINT POINT POINT...
+usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT
+(exit status 2)
+
+$ geo --geojson '{"type":"Point","coordinates":[0,95]}' '0 0'
+(standard error)
+geo: latitude must be in [-90, 90] at $['coordinates'][1]
 (exit status 2)
 

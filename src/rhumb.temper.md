@@ -147,6 +147,13 @@ geodetic one, and back by Newton's method (GeographicLib's `taupf` and
         asinh(taupf(sc.s / sc.c))
       }
 
+The latitude at an isometric latitude, in radians, and the poles at
+the infinities: the inverse of `isometricLatitude`.
+
+      public latitudeFromIsometric(psi: Float64): Float64 {
+        atan2d(tauf(psi.sinh()), 1.0)
+      }
+
 The parallel's radius where the conformal latitude's tangent is `taup`,
 for the quadrature below.
 

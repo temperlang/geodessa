@@ -7,6 +7,9 @@
 //! mean radius, for comparison. Given `--area` and three or more points,
 //! it prints the area and perimeter of the polygon they make, with
 //! geodesic edges.
+//! Given `--geojson`, a GeoJSON feature collection, and a point, it
+//! prints the collection's bounding box, and where the point is in each
+//! feature's polygons.
 //!
 //! The same program exists for each language Geodessa supports, and they
 //! all print the same text for the same arguments. See demos/README.md for
@@ -14,9 +17,12 @@
 
 use std::process::ExitCode;
 
-use geodessa::{dms_seconds, format_latitude, format_longitude, parse_lat_lon, wgs84, GeodessaError, LatLon, Sphere};
+use geodessa::{
+    dms_seconds, format_latitude, format_longitude, geo_json_bounds, parse_geo_json, parse_lat_lon, planar_edges, wgs84,
+    EdgeModel, FeatureCollection, GeodessaError, LatLon, MultiPolygon, Polygon, Sphere,
+};
 
-const USAGE: &str = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+const USAGE: &str = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
 /// A point as degrees, minutes, and seconds, to a tenth of a second.
 fn dms(point: &LatLon) -> String {
@@ -30,8 +36,9 @@ fn dms(point: &LatLon) -> String {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let area = args.first().is_some_and(|arg| arg == "--area");
-    let texts = if area { &args[1..] } else { &args[..] };
-    if (area && texts.len() < 3) || (!area && texts.len() != 2) {
+    let geojson = args.first().is_some_and(|arg| arg == "--geojson");
+    let texts = if geojson { &args[args.len().min(2)..] } else if area { &args[1..] } else { &args[..] };
+    if (geojson && args.len() != 3) || (area && texts.len() < 3) || (!area && !geojson && texts.len() != 2) {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     }
@@ -52,6 +59,44 @@ fn main() -> ExitCode {
         }
     }
     // end snippet
+
+    if geojson {
+        // snippet: geojson
+        // GeoJSON, checked by RFC 7946's rules, with the path of any
+        // problem; its bounding box, across the antimeridian when that's
+        // narrower; and where the point is in each feature's polygons,
+        // their edges straight in longitude and latitude, as GeoJSON's are.
+        let parsed = match parse_geo_json(args[1].as_str()) {
+            Ok(parsed) => parsed,
+            Err(GeodessaError::InvalidGeoJson(error)) => {
+                eprint!("geo: {}\n", error.to_string());
+                return ExitCode::from(2);
+            }
+            Err(error) => panic!("{error:?}"),
+        };
+        let Some(collection) = temper_core::cast::<FeatureCollection>(parsed.clone()) else {
+            eprint!("geo: not a feature collection\n");
+            return ExitCode::from(2);
+        };
+        let planar = EdgeModel::new(planar_edges());
+        match geo_json_bounds(parsed, planar.clone(), Some(true)) {
+            Some(b) => println!("bbox      {} to {}", dms(&b.south_west()), dms(&b.north_east())),
+            None => println!("bbox      none"),
+        }
+        for (i, feature) in collection.features().iter().enumerate() {
+            let where_ = match feature.geometry() {
+                Some(shape) => match (temper_core::cast::<Polygon>(shape.clone()), temper_core::cast::<MultiPolygon>(shape)) {
+                    (Some(polygon), _) => polygon.locate(points[0].clone(), planar.clone()).to_string().to_string(),
+                    (_, Some(polygons)) => polygons.locate(points[0].clone(), planar.clone()).to_string().to_string(),
+                    _ => "not an area".to_string(),
+                },
+                None => "not an area".to_string(),
+            };
+            println!("feature {i} {where_}");
+        }
+        // end snippet
+        return ExitCode::SUCCESS;
+    }
 
     let geod = wgs84().geodesic();
     if area {

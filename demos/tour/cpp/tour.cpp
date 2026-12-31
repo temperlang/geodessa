@@ -7,11 +7,15 @@
 // radius, for comparison. Given `--area` and three or more points, it
 // prints the area and perimeter of the polygon they make, with geodesic
 // edges.
+// Given `--geojson`, a GeoJSON feature collection, and a point, it
+// prints the collection's bounding box, and where the point is in each
+// feature's polygons.
 //
 // The same program exists for each language Geodessa supports, and they all
 // print the same text for the same arguments. See demos/README.md for how
 // to run them.
 
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
 #include <memory>
@@ -20,13 +24,17 @@
 
 #include "geodessa/init.hpp"
 
+using geodessa::FeatureCollection;
 using geodessa::InvalidCoordinate;
+using geodessa::InvalidGeoJson;
 using geodessa::LatLon;
+using geodessa::MultiPolygon;
+using geodessa::Polygon;
 using geodessa::Sphere;
 using geodessa::dmsSeconds;
 using geodessa::wgs84;
 
-static char const usage[] = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+static char const usage[] = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
 // A number, as printf formats it.
 static std::string format(char const * spec, double x) {
@@ -43,11 +51,16 @@ static std::string dms(std::shared_ptr<LatLon> const & point) {
 
 int main(int argc, char ** argv) {
   std::vector<std::string> texts(argv + 1, argv + argc);
+  std::vector<std::string> args = texts;
   bool area = !texts.empty() && texts[0] == "--area";
+  bool geojson = !texts.empty() && texts[0] == "--geojson";
   if (area) {
     texts.erase(texts.begin());
   }
-  if (area ? texts.size() < 3 : texts.size() != 2) {
+  if (geojson) {
+    texts.erase(texts.begin(), texts.begin() + std::min<std::size_t>(2, texts.size()));
+  }
+  if (geojson ? args.size() != 3 : area ? texts.size() < 3 : texts.size() != 2) {
     std::cerr << usage;
     return 2;
   }
@@ -69,6 +82,41 @@ int main(int argc, char ** argv) {
     points->push_back(parsed.value());
   }
   // end snippet
+
+  if (geojson) {
+    // snippet: geojson
+    // GeoJSON, checked by RFC 7946's rules, with the path of any problem;
+    // its bounding box, across the antimeridian when that's narrower; and
+    // where the point is in each feature's polygons, their edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    auto parsed = geodessa::parseGeoJson(args[1]);
+    if (!parsed.has_value()) {
+      auto error = std::dynamic_pointer_cast<InvalidGeoJson>(parsed.error());
+      std::cerr << "geo: " << error->toString().str() << "\n";
+      return 2;
+    }
+    auto collection = std::dynamic_pointer_cast<FeatureCollection>(parsed.value());
+    if (!collection) {
+      std::cerr << "geo: not a feature collection\n";
+      return 2;
+    }
+    auto planar = geodessa::planarEdges();
+    auto box = geodessa::geoJsonBounds(collection, planar, true);
+    std::cout << "bbox      " << (box ? dms(box->southWest) + " to " + dms(box->northEast) : "none") << "\n";
+    auto const & features = *collection->features;
+    for (std::size_t i = 0; i < features.size(); i++) {
+      auto shape = features[i]->geometry;
+      std::string where = "not an area";
+      if (auto polygon = std::dynamic_pointer_cast<Polygon>(shape)) {
+        where = polygon->locate((*points)[0], planar)->toString().str();
+      } else if (auto polygons = std::dynamic_pointer_cast<MultiPolygon>(shape)) {
+        where = polygons->locate((*points)[0], planar)->toString().str();
+      }
+      std::cout << "feature " << i << " " << where << "\n";
+    }
+    // end snippet
+    return 0;
+  }
 
   auto geod = wgs84()->geodesic();
   if (area) {

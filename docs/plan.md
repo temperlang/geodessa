@@ -93,6 +93,12 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   model: planar (GeoJSON's), geodesic, or rhumb, holes and
   multipolygons, a defined boundary, and geodesic and rhumb rings
   across the antimeridian and around the poles.
+- Bounding boxes (`bounds.temper.md`) of GeoJSON objects and of
+  Geodessa's polygons and lines, per edge model (geodesics' bulges
+  included, poles inside rings), across the antimeridian when that's
+  narrower; and cutting lines and polygons at the antimeridian
+  (`antimeridian.temper.md`), as RFC 7946 asks, holes and polar rings
+  included. The tour reads GeoJSON too.
 
 ## Phase 1: geodesics and points
 
@@ -130,9 +136,8 @@ Left to do:
 
 2. **Shapes and GeoJSON:** GeoJSON (RFC 7946) parse, validate, and
    format, winding, and point in polygon with an explicit edge model
-   (planar, geodesic, rhumb) are built. Next: antimeridian boxes and
-   cutting (GeoJSON's way to write shapes across it), bounding boxes
-   computed from shapes, robust predicates (exact orientation, so
+   (planar, geodesic, rhumb), bounding boxes computed from shapes, and
+   cutting at the antimeridian are built. Next: robust predicates (exact orientation, so
    points within rounding of a planar edge are decided exactly),
    checking that holes lie inside their exterior ring, simplification,
    and clipping. Faster repeated point in polygon tests (an index of

@@ -71,11 +71,14 @@ LANGUAGES = [
 ]
 DEFAULT_LANGUAGE = "py"
 
-# The tour's command lines the sections show, by snippet.
+# The tour's command lines the sections show, by snippet: the first of
+# demos/run.py's CASES that starts so.
 RUNS = {
     "inverse": "geo '40.6 -73.8' '49.01666667 2.55'",
     "parse": "geo '40.6 -73.8' '49.0 N 2.55 Q'",
     "area": "geo --area '25.774 -80.19' '18.466 -66.118' '32.321 -64.757'",
+    # The tour's GeoJSON command line, found among its CASES in main().
+    "geojson": "geo --geojson '{\"type\":\"FeatureCollection\"",
 }
 
 # The globe's examples, each a tour command line the build checks: its
@@ -656,7 +659,8 @@ def main():
         "ACCURACY": accuracy_html(),
         "START": start_html(),
     }
-    for name, line in RUNS.items():
+    for name, start in RUNS.items():
+        line = next(case for case in cases if case.startswith(start))
         parts[f"{name.upper()}_CODE"] = lang_code(name)
         parts[f"{name.upper()}_RUN"] = run_html(line, results)
     (OUT / "index.html").write_text(fill(page, parts, "index.html"), encoding="utf-8")

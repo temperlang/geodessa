@@ -18,7 +18,8 @@ geodesic polygon areas and perimeters, rhumb lines, coordinate strings
 (DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes (with
 Redis's 52-bit scores, and boxes covered with cells),
 Web Mercator tiles, GeoJSON read, checked, and written, and point in
-polygon with planar, geodesic, or rhumb edges. Geodessa stays
+polygon, bounding boxes, and cutting at the antimeridian, with planar,
+geodesic, or rhumb edges. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
@@ -111,6 +112,14 @@ let p = new LatLon(61.0, 45.0);
 zone.locate(p, planarEdges);                          // pointOutside
 zone.locate(p, new GeodesicEdges(wgs84.geodesic()));  // pointInside: passes 67.8°N
 zone.contains(new LatLon(60.0, 45.0), new RhumbEdges(wgs84.rhumb()));  // true, on it
+
+// Bounding boxes, by edge model too, across the antimeridian when
+// that's narrower; and shapes cut there, as RFC 7946 asks.
+geoJsonBounds(zone, new GeodesicEdges(wgs84.geodesic()));  // 0°N 0°E to 67.8°N 90°E
+let ferry = parseGeoJson("{\"type\":\"LineString\",\"coordinates\":[[170,45],[-170,45]]}");
+geoJsonBounds(ferry, planarEdges, true);     // 45°N 170°E to 45°N 170°W
+formatGeoJson(cutGeoJsonAtAntimeridian(ferry, planarEdges));
+// {"type":"MultiLineString","coordinates":[[[170.0,45.0],[180.0,45.0]],[[-180.0,45.0],[-170.0,45.0]]]}
 ```
 
 Points are objects, `LatLon` (or `GeodeticPoint`, with a height),
@@ -157,6 +166,21 @@ longitude and latitude as RFC 7946 says GeoJSON's edges are, or
 the antimeridian and around the poles (by the right-hand rule for a
 ring around a pole). Holes, vertices, and rays through vertices are
 handled, and what counts as on an edge is documented there.
+
+Bounding boxes ([src/bounds.temper.md](src/bounds.temper.md)):
+`geoJsonBounds` for any GeoJSON object, and `pathBounds` for lists of
+`LatLon`s (Geodessa's polygons and lines), give a `BoundingBox`, for a
+named edge model: planar boxes are the positions' extremes, geodesic
+ones take in each edge's bulge toward the pole, and rhumb ones need
+only the ends. A polygon around a pole reaches it, all the way round.
+With `acrossAntimeridian`, the box crosses the antimeridian whenever
+that's narrower, as RFC 7946 writes boxes.
+
+Cutting at the antimeridian ([src/antimeridian.temper.md](src/antimeridian.temper.md)):
+`cutGeoJsonAtAntimeridian` splits lines and polygons that cross ±180
+into multilines and multipolygons, as RFC 7946 asks, crossing where
+each edge model's edge does; holes stay holes, and polygons around a
+pole are closed along the antimeridian to it. What's cut stays cut.
 
 ## Accuracy
 
@@ -276,6 +300,15 @@ where the report gives spheres. See
   antimeridian; and hand-written cases (rays through vertices, holes,
   polar caps, rings through a pole) and points a meter either side of
   each edge of geodesic polygons on WGS84.
+- **Bounding boxes and antimeridian cuts** by `scripts/antimeridian.py`:
+  108 boxes (planar exactly; geodesic ones on a sphere by vector
+  algebra, rhumb ones from first principles, longitudes by trying every
+  edge's start as the west side), 36 crossing latitudes (exact
+  rationals, great circle planes, and Mercator coordinates), and 18
+  rings cut, some around a pole, with 450 points each must still hold
+  or not; and RFC 7946's antimeridian and box examples, with
+  hand-written cases (both directions, vertices on ±180, several
+  crossings, holes cut and not, polar caps and bands).
 - Hand-written tests for the math helpers, frames, and sphere formulas.
 
 ## Development
@@ -303,6 +336,7 @@ if it's missing, doi:10.5281/zenodo.32470):
     uv run scripts/geohash.py
     uv run scripts/utm.py
     uv run scripts/pip.py
+    uv run scripts/antimeridian.py
     npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
 The tour in [demos/](demos/README.md), the same small program in every

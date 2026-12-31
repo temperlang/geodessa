@@ -7,6 +7,9 @@
 // radius, for comparison. Given `--area` and three or more points, it
 // prints the area and perimeter of the polygon they make, with geodesic
 // edges.
+// Given `--geojson`, a GeoJSON feature collection, and a point, it
+// prints the collection's bounding box, and where the point is in each
+// feature's polygons.
 //
 // The same program exists for each language Geodessa supports, and they all
 // print the same text for the same arguments. See demos/README.md for how
@@ -15,14 +18,25 @@
 import static geodessa.GeodessaGlobal.dmsSeconds;
 import static geodessa.GeodessaGlobal.formatLatitude;
 import static geodessa.GeodessaGlobal.formatLongitude;
+import static geodessa.GeodessaGlobal.geoJsonBounds;
+import static geodessa.GeodessaGlobal.parseGeoJson;
 import static geodessa.GeodessaGlobal.parseLatLon;
+import static geodessa.GeodessaGlobal.planarEdges;
 import static geodessa.GeodessaGlobal.wgs84;
 
+import geodessa.BoundingBox;
+import geodessa.Feature;
+import geodessa.FeatureCollection;
+import geodessa.GeoJson;
 import geodessa.Geodesic;
 import geodessa.GeodesicResult;
 import geodessa.GeodessaException;
+import geodessa.Geometry;
 import geodessa.InvalidCoordinate;
+import geodessa.InvalidGeoJson;
 import geodessa.LatLon;
+import geodessa.MultiPolygon;
+import geodessa.Polygon;
 import geodessa.PolygonResult;
 import geodessa.RhumbResult;
 import geodessa.Sphere;
@@ -33,7 +47,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class Tour {
-    private static final String USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+    private static final String USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
     // A number to so many decimals, rounded from its exact value, as C's
     // printf rounds it.
@@ -48,8 +62,9 @@ public final class Tour {
 
     public static void main(String[] args) throws GeodessaException {
         boolean area = args.length > 0 && args[0].equals("--area");
-        List<String> texts = Arrays.asList(args).subList(area ? 1 : 0, args.length);
-        if (area ? texts.size() < 3 : texts.size() != 2) {
+        boolean geojson = args.length > 0 && args[0].equals("--geojson");
+        List<String> texts = Arrays.asList(args).subList(geojson ? Math.min(2, args.length) : area ? 1 : 0, args.length);
+        if (geojson ? args.length != 3 : area ? texts.size() < 3 : texts.size() != 2) {
             System.err.print(USAGE);
             System.exit(2);
         }
@@ -69,6 +84,42 @@ public final class Tour {
             }
         }
         // end snippet
+
+        if (geojson) {
+            // snippet: geojson
+            // GeoJSON, checked by RFC 7946's rules, with the path of any
+            // problem; its bounding box, across the antimeridian when that's
+            // narrower; and where the point is in each feature's polygons,
+            // their edges straight in longitude and latitude, as GeoJSON's are.
+            GeoJson parsed = null;
+            try {
+                parsed = parseGeoJson(args[1]);
+            } catch (InvalidGeoJson error) {
+                System.err.print("geo: " + error.toString() + "\n");
+                System.exit(2);
+            }
+            if (!(parsed instanceof FeatureCollection)) {
+                System.err.print("geo: not a feature collection\n");
+                System.exit(2);
+            }
+            FeatureCollection collection = (FeatureCollection) parsed;
+            BoundingBox box = geoJsonBounds(collection, planarEdges, true);
+            System.out.println(box == null ? "bbox      none"
+                    : "bbox      " + dms(box.getSouthWest()) + " to " + dms(box.getNorthEast()));
+            List<Feature> features = collection.getFeatures();
+            for (int i = 0; i < features.size(); i++) {
+                Geometry shape = features.get(i).getGeometry();
+                String where = "not an area";
+                if (shape instanceof Polygon) {
+                    where = ((Polygon) shape).locate(points.get(0), planarEdges).toString();
+                } else if (shape instanceof MultiPolygon) {
+                    where = ((MultiPolygon) shape).locate(points.get(0), planarEdges).toString();
+                }
+                System.out.println("feature " + i + " " + where);
+            }
+            // end snippet
+            return;
+        }
 
         Geodesic geod = wgs84.geodesic();
         if (area) {

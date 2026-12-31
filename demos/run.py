@@ -72,10 +72,19 @@ CASES = [
     "geo --area '25.774 -80.19' '18.466 -66.118' '32.321 -64.757'",
     # Around the North Pole, at 89°N.
     "geo --area '89 0' '89 90' '89 180' '89 270'",
+    # GeoJSON: RFC 7946's shape cut at the antimeridian, a box around
+    # Viti Levu, and Suva, with a point in the first.
+    "geo --geojson '"
+    '{"type":"FeatureCollection","features":['
+    '{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[180,40],[180,50],[170,50],[170,40],[180,40]]],[[[-170,40],[-170,50],[-180,50],[-180,40],[-170,40]]]]},"properties":null},'
+    '{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[177,-18.3],[178.7,-18.3],[178.7,-17.3],[177,-17.3],[177,-18.3]]]},"properties":null},'
+    '{"type":"Feature","geometry":{"type":"Point","coordinates":[178.4,-18.1]},"properties":null}'
+    "]}' '45 -175'",
     # Mistakes.
     "geo '40.6 -73.8' '49.0 N 2.55 Q'",
     "geo '95 10' '0 0'",
     "geo '40.6 -73.8'",
+    "geo --geojson '{\"type\":\"Point\",\"coordinates\":[0,95]}' '0 0'",
 ]
 
 

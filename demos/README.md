@@ -9,13 +9,17 @@ seconds, with hemisphere letters or signs), it prints the geodesic
 between them on WGS84, the rhumb line, and the great circle on a sphere
 of the same mean radius, with how far the sphere is off. Given `--area`
 and three or more points, it prints the polygon's area and perimeter,
-its edges geodesics. A coordinate string it can't read goes to standard
+its edges geodesics. Given `--geojson`, GeoJSON text (a feature
+collection), and a point, it prints the collection's bounding box,
+across the antimeridian when that's narrower, and where the point is in
+each feature's polygon or multipolygon, or a GeoJSON mistake and where
+it is. A coordinate string it can't read goes to standard
 error, with where the mistake is, and exit status 2.
 
 `run.py` runs each one with the command lines in its `CASES` and
 compares the transcript with `tour/expected.txt`, so the tours double
 as a cross-language test of parsing, geodesics, rhumb lines, polygons,
-and coordinate formatting. The site (`site/`) shows the tours' snippets
+GeoJSON, and coordinate formatting. The site (`site/`) shows the tours' snippets
 in every language, and checks its own JavaScript against the same
 transcript.
 

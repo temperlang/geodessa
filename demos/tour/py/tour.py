@@ -6,7 +6,9 @@ them (the shortest path on the WGS84 ellipsoid), the rhumb line (one
 heading all the way), and the great circle on a sphere of the same mean
 radius, for comparison. Given `--area` and three or more points, it
 prints the area and perimeter of the polygon they make, with geodesic
-edges.
+edges. Given `--geojson`, a GeoJSON feature collection, and a point, it
+prints the collection's bounding box, and where the point is in each
+feature's polygons.
 
 The same program exists for each language Geodessa supports, and they
 all print the same text for the same arguments. See demos/README.md for
@@ -16,17 +18,24 @@ how to run them.
 import sys
 
 from geodessa import (
+    FeatureCollection,
     InvalidCoordinate,
+    InvalidGeoJson,
     LatLon,
+    MultiPolygon,
+    Polygon,
     Sphere,
     dms_seconds,
     format_latitude,
     format_longitude,
+    geo_json_bounds,
+    parse_geo_json,
     parse_lat_lon,
+    planar_edges,
     wgs84,
 )
 
-USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT...\n"
+USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n"
 
 
 def dms(point: LatLon) -> str:
@@ -37,8 +46,9 @@ def dms(point: LatLon) -> str:
 def main() -> int:
     args = sys.argv[1:]
     area = bool(args) and args[0] == "--area"
-    texts = args[1:] if area else args
-    if (area and len(texts) < 3) or (not area and len(texts) != 2):
+    geojson = bool(args) and args[0] == "--geojson"
+    texts = args[2:] if geojson else args[1:] if area else args
+    if (geojson and len(args) != 3) or (area and len(texts) < 3) or (not area and not geojson and len(texts) != 2):
         sys.stderr.write(USAGE)
         return 2
 
@@ -54,6 +64,29 @@ def main() -> int:
             sys.stderr.write(f"geo: {error.message}\n  {text}\n  {' ' * error.position}^\n")
             return 2
     # end snippet
+
+    if geojson:
+        # snippet: geojson
+        # GeoJSON, checked by RFC 7946's rules, with the path of any
+        # problem; its bounding box, across the antimeridian when that's
+        # narrower; and where the point is in each feature's polygons,
+        # their edges straight in longitude and latitude, as GeoJSON's are.
+        try:
+            collection = parse_geo_json(args[1])
+        except InvalidGeoJson as error:
+            sys.stderr.write(f"geo: {error.to_string()}\n")
+            return 2
+        if not isinstance(collection, FeatureCollection):
+            sys.stderr.write("geo: not a feature collection\n")
+            return 2
+        box = geo_json_bounds(collection, planar_edges, True)
+        print(f"bbox      {dms(box.south_west)} to {dms(box.north_east)}" if box else "bbox      none")
+        for i, feature in enumerate(collection.features):
+            shape = feature.geometry
+            where = str(shape.locate(points[0], planar_edges)) if isinstance(shape, (Polygon, MultiPolygon)) else "not an area"
+            print(f"feature {i} {where}")
+        # end snippet
+        return 0
 
     geod = wgs84.geodesic()
     if area:

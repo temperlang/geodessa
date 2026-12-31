@@ -21,7 +21,7 @@
  * @typedef {{ stdout: string, stderr: string, status: number }} Run
  */
 
-export const USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT...\n";
+export const USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
 
 /**
  * A number to so many decimals, as each tour formats it.
@@ -123,6 +123,36 @@ export function area(g, ellipsoid, points) {
 }
 
 /**
+ * A GeoJSON feature collection's bounding box, across the antimeridian
+ * when that's narrower, and where a point is in each feature's polygons,
+ * their edges straight in longitude and latitude, as GeoJSON's are: the
+ * tour's lines, or why the text isn't one.
+ *
+ * @param {Geodessa} g
+ * @param {string} text
+ * @param {Point} point
+ * @returns {{ lines: string[] } | { error: string }}
+ */
+export function geojson(g, text, point) {
+  let collection;
+  try {
+    collection = g.parseGeoJson(text);
+  } catch (error) {
+    if (!(error instanceof g.InvalidGeoJson)) throw error;
+    return { error: `geo: ${String(error)}\n` };
+  }
+  if (!(collection instanceof g.FeatureCollection)) return { error: "geo: not a feature collection\n" };
+  const box = g.geoJsonBounds(collection, g.planarEdges, true);
+  const lines = [box ? `bbox      ${dms(g, box.southWest)} to ${dms(g, box.northEast)}` : "bbox      none"];
+  collection.features.forEach((/** @type {any} */ feature, /** @type {number} */ i) => {
+    const shape = feature.geometry;
+    const inArea = shape instanceof g.Polygon || shape instanceof g.MultiPolygon;
+    lines.push(`feature ${i} ${inArea ? String(shape.locate(point, g.planarEdges)) : "not an area"}`);
+  });
+  return { lines };
+}
+
+/**
  * The paths to draw between two points: the geodesic, the rhumb line, and
  * the great circle of the sphere of the same mean radius, each as points
  * along the way, ends included.
@@ -153,13 +183,20 @@ export function paths(g, ellipsoid, start, end, count) {
  */
 export function geo(g, args) {
   const isArea = args[0] === "--area";
-  const texts = isArea ? args.slice(1) : args;
-  if (isArea ? texts.length < 3 : texts.length !== 2) return { stdout: "", stderr: USAGE, status: 2 };
+  const isGeoJson = args[0] === "--geojson";
+  const texts = isGeoJson ? args.slice(2) : isArea ? args.slice(1) : args;
+  const fits = isGeoJson ? args.length === 3 : isArea ? texts.length >= 3 : texts.length === 2;
+  if (!fits) return { stdout: "", stderr: USAGE, status: 2 };
   const points = [];
   for (const text of texts) {
     const parsed = parse(g, text);
     if ("error" in parsed) return { stdout: "", stderr: parseError(text, parsed.error), status: 2 };
     points.push(parsed.point);
+  }
+  if (isGeoJson) {
+    const found = geojson(g, args[1], points[0]);
+    if ("error" in found) return { stdout: "", stderr: found.error, status: 2 };
+    return { stdout: found.lines.map((line) => `${line}\n`).join(""), stderr: "", status: 0 };
   }
   const lines = isArea ? area(g, g.wgs84, points).lines : inverse(g, g.wgs84, points[0], points[1]).lines;
   return { stdout: lines.map((line) => `${line}\n`).join(""), stderr: "", status: 0 };

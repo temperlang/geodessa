@@ -7,6 +7,9 @@
 -- radius, for comparison. Given `--area` and three or more points, it
 -- prints the area and perimeter of the polygon they make, with geodesic
 -- edges.
+-- Given `--geojson`, a GeoJSON feature collection, and a point, it
+-- prints the collection's bounding box, and where the point is in each
+-- feature's polygons.
 --
 -- The same program exists for each language Geodessa supports, and they
 -- all print the same text for the same arguments. See demos/README.md for
@@ -16,7 +19,7 @@ local geodessa = require("geodessa")
 local temper = require("temper-core")
 local wgs84, dmsSeconds = geodessa.wgs84, geodessa.dmsSeconds
 
-local usage = "usage: geo FROM TO | geo --area POINT POINT POINT...\n"
+local usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n"
 
 -- A point as degrees, minutes, and seconds, to a tenth of a second.
 local function dms(point)
@@ -25,11 +28,12 @@ end
 
 local args = { ... }
 local area = args[1] == "--area"
+local geojson = args[1] == "--geojson"
 local texts = {}
-for i = area and 2 or 1, #args do
+for i = geojson and 3 or area and 2 or 1, #args do
   texts[#texts + 1] = args[i]
 end
-if (area and #texts < 3) or (not area and #texts ~= 2) then
+if (geojson and #args ~= 3) or (area and #texts < 3) or (not area and not geojson and #texts ~= 2) then
   io.stderr:write(usage)
   os.exit(2)
 end
@@ -52,6 +56,37 @@ for _, text in ipairs(texts) do
   end
 end
 -- end snippet
+
+if geojson then
+  -- snippet: geojson
+  -- GeoJSON, checked by RFC 7946's rules, with the path of any problem;
+  -- its bounding box, across the antimeridian when that's narrower; and
+  -- where the point is in each feature's polygons, their edges straight
+  -- in longitude and latitude, as GeoJSON's are.
+  local ok, collection = pcall(geodessa.parseGeoJson, args[2])
+  if not ok then
+    if not temper.instance_of(collection, geodessa.InvalidGeoJson) then error(collection, 0) end
+    io.stderr:write("geo: ", collection:toString(), "\n")
+    os.exit(2)
+  end
+  if not temper.instance_of(collection, geodessa.FeatureCollection) then
+    io.stderr:write("geo: not a feature collection\n")
+    os.exit(2)
+  end
+  local planar = geodessa.planarEdges
+  local box = geodessa.geoJsonBounds(collection, planar, true)
+  print(box and ("bbox      " .. dms(box.southWest) .. " to " .. dms(box.northEast)) or "bbox      none")
+  for i, feature in ipairs(collection.features) do
+    local shape = feature.geometry
+    local where = "not an area"
+    if temper.instance_of(shape, geodessa.Polygon) or temper.instance_of(shape, geodessa.MultiPolygon) then
+      where = shape:locate(points[1], planar):toString()
+    end
+    print(("feature %d %s"):format(i - 1, where))
+  end
+  -- end snippet
+  os.exit(0)
+end
 
 local geod = wgs84:geodesic()
 if area then
