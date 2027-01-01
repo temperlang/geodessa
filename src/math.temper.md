@@ -4,8 +4,8 @@ Functions Temper's core doesn't have yet (hypot, cbrt, atanh, copysign,
 IEEE remainder), and the careful degree helpers of Karney's
 GeographicLib: they reduce angles exactly before calling `sin` and
 `cos`, so `cos(90°)` is exactly 0 and a quarter turn stays a quarter
-turn. All are pure Temper; hypot, cbrt, and atanh are candidates for
-core.
+turn. All are pure Temper, and internal to Geodessa, not part of its
+API; hypot, cbrt, and atanh are candidates for core later.
 
 Temper's `==` and `<` order Float64 for sorting: `-0.0 < 0.0`, `-0.0 !=
 0.0`, and NaN equals itself and is above everything. IEEE comparisons,
@@ -16,21 +16,21 @@ differ.
 
 Two values at once: a sine and cosine, or a sum and its error.
 
-    export @data class SinCos(public s: Float64, public c: Float64) {}
+    @data class SinCos(public s: Float64, public c: Float64) {}
 
 ## Signs and zeros
 
-    export let isZero(x: Float64): Boolean { x == 0.0 || x == -0.0 }
+    let isZero(x: Float64): Boolean { x == 0.0 || x == -0.0 }
 
-    export let isNan(x: Float64): Boolean { x == NaN }
+    let isNan(x: Float64): Boolean { x == NaN }
 
-    export let isFinite(x: Float64): Boolean {
+    let isFinite(x: Float64): Boolean {
       !(x == NaN || x == Infinity || x == -Infinity)
     }
 
 Equality as IEEE says: the zeros are equal, and NaN equals nothing.
 
-    export let ieeeEq(a: Float64, b: Float64): Boolean {
+    let ieeeEq(a: Float64, b: Float64): Boolean {
       if (isNan(a) || isNan(b)) { return false; }
       a == b || (isZero(a) && isZero(b))
     }
@@ -38,28 +38,28 @@ Equality as IEEE says: the zeros are equal, and NaN equals nothing.
 Whether the sign bit is set: true for -0.0, as Temper's `<` orders it
 below 0.0, and false for NaN.
 
-    export let signBit(x: Float64): Boolean { x < 0.0 }
+    let signBit(x: Float64): Boolean { x < 0.0 }
 
 `x < 0` and `x >= 0` as IEEE says, with -0.0 counted as zero.
 
-    export let lt0(x: Float64): Boolean { x < 0.0 && !isZero(x) }
-    export let ge0(x: Float64): Boolean { !lt0(x) && !isNan(x) }
+    let lt0(x: Float64): Boolean { x < 0.0 && !isZero(x) }
+    let ge0(x: Float64): Boolean { !lt0(x) && !isNan(x) }
 
 The magnitude of `x` with the sign of `y`.
 
-    export let copySign(x: Float64, y: Float64): Float64 {
+    let copySign(x: Float64, y: Float64): Float64 {
       let m = x.abs();
       if (signBit(y)) { -m } else { m }
     }
 
-    export let sq(x: Float64): Float64 { x * x }
+    let sq(x: Float64): Float64 { x * x }
 
 ## hypot, cbrt, and atanh
 
 `sqrt(x² + y²)` without overflow or underflow in the squares, scaling
 by the larger magnitude. An infinity wins over NaN, as C's `hypot` says.
 
-    export let hypot(x: Float64, y: Float64): Float64 {
+    let hypot(x: Float64, y: Float64): Float64 {
       var a = x.abs();
       var b = y.abs();
       if (a == Infinity || b == Infinity) { return Infinity; }
@@ -78,7 +78,7 @@ The real cube root: a first guess from `exp` and `log`, then one Newton
 step, which makes it accurate to about an ulp, and exact for perfect
 cubes like 27.
 
-    export let cbrt(x: Float64): Float64 {
+    let cbrt(x: Float64): Float64 {
       if (isZero(x) || !isFinite(x)) { return x; }
       let m = x.abs();
       var y = (m.log() / 3.0).exp();
@@ -96,7 +96,7 @@ host's `log1p` is (Lua has none, and Temper's fallback loses digits).
       if (u == 1.0) { z } else if (u == Infinity) { u } else { u.log() * z / (u - 1.0) }
     }
 
-    export let atanh(x: Float64): Float64 {
+    let atanh(x: Float64): Float64 {
       let y = x.abs();
       let r = 0.5 * log1pKahan(2.0 * y / (1.0 - y));
       copySign(r, x)
@@ -105,7 +105,7 @@ host's `log1p` is (Lua has none, and Temper's fallback loses digits).
 The inverse hyperbolic sine, accurate for small `x` and without
 overflow for large.
 
-    export let asinh(x: Float64): Float64 {
+    let asinh(x: Float64): Float64 {
       if (!isFinite(x)) { return x; }
       let y = x.abs();
       copySign(log1pKahan(y * (1.0 + y / (hypot(1.0, y) + 1.0))), x)
@@ -124,7 +124,7 @@ any flattening.
     let tolRf = (3.0 * epsilon * 0.01).sqrt().sqrt().sqrt();
     let tolRd = (0.2 * epsilon * 0.01).sqrt().sqrt().sqrt();
 
-    export let carlsonRf(x: Float64, y: Float64, z: Float64): Float64 {
+    let carlsonRf(x: Float64, y: Float64, z: Float64): Float64 {
       if (isNan(x) || isNan(y) || isNan(z)) { return NaN; }
       let a0 = (x + y + z) / 3.0;
       var an = a0;
@@ -150,7 +150,7 @@ any flattening.
         e2 * ((10010.0 - 5775.0 * e2) * e2 - 24024.0) + 240240.0) / (240240.0 * an.sqrt())
     }
 
-    export let carlsonRd(x: Float64, y: Float64, z: Float64): Float64 {
+    let carlsonRd(x: Float64, y: Float64, z: Float64): Float64 {
       if (isNan(x) || isNan(y) || isNan(z)) { return NaN; }
       let a0 = (x + y + 3.0 * z) / 5.0;
       var an = a0;
@@ -187,7 +187,7 @@ any flattening.
 `u + v` as the rounded sum `s` and its rounding error `c`, exactly:
 `u + v = s + c` (Knuth's two-sum).
 
-    export let twoSum(u: Float64, v: Float64): SinCos {
+    let twoSum(u: Float64, v: Float64): SinCos {
       let s = u + v;
       var up = s - v;
       var vpp = s - up;
@@ -213,7 +213,7 @@ The remainder of `x` by `y`, in [-|y|/2, |y|/2], exactly: Temper's
 `%` is exact (as C's `fmod`), and so is the one step into range.
 Unlike IEEE's `remainder`, a tie keeps the sign of `x`.
 
-    export let remainder(x: Float64, y: Float64): Float64 {
+    let remainder(x: Float64, y: Float64): Float64 {
       if (!isFinite(x)) { return NaN; }
       let r = x % y;
       let h = y.abs() / 2.0;
@@ -228,7 +228,7 @@ and a zero keeps the sign of `x`. Below 10¹³ degrees the quotient times
 360 is exact; above, 360 times powers of two come off instead, each
 subtraction exact (Sterbenz), as `fmod` does.
 
-    export let remainder360(x: Float64): Float64 {
+    let remainder360(x: Float64): Float64 {
       if (!isFinite(x)) { return NaN; }
       if (x.abs() <= 180.0) { return x; }
       var r = if (x.abs() < 1.0e13) { x - roundHalfUp(x / 360.0) * 360.0 } else { fmod360(x) };
@@ -252,21 +252,21 @@ subtraction exact (Sterbenz), as `fmod` does.
 An angle reduced to [-180, 180]: 180 keeps its sign, so -180 stays
 -180.
 
-    export let angNormalize(x: Float64): Float64 {
+    let angNormalize(x: Float64): Float64 {
       let y = remainder360(x);
       if (y.abs() == 180.0) { copySign(180.0, x) } else { y }
     }
 
 A latitude, or NaN outside [-90, 90].
 
-    export let latFix(x: Float64): Float64 {
+    let latFix(x: Float64): Float64 {
       if (x.abs() > 90.0) { NaN } else { x }
     }
 
 `y - x`, reduced to [-180, 180] exactly, as a sum `s + c` (the
 difference `s` and the error `c`).
 
-    export let angDiff(x: Float64, y: Float64): SinCos {
+    let angDiff(x: Float64, y: Float64): SinCos {
       let a = twoSum(remainder360(-x), remainder360(y));
       let b = twoSum(remainder360(a.s), a.c);
       var d = b.s;
@@ -280,7 +280,7 @@ difference `s` and the error `c`).
 Rounds tiny angles so that values below 1/2^57 of a degree become 0,
 which keeps near-singular cases away (as GeographicLib does).
 
-    export let angRound(x: Float64): Float64 {
+    let angRound(x: Float64): Float64 {
       let z = 1.0 / 16.0;
       var y = x.abs();
       if (y < z) { y = z - (z - y); }
@@ -288,8 +288,8 @@ which keeps near-singular cases away (as GeographicLib does).
     }
 
     let degree = Float64.pi / 180.0;
-    export let toRadians(x: Float64): Float64 { x * degree }
-    export let toDegrees(x: Float64): Float64 { x / degree }
+    let toRadians(x: Float64): Float64 { x * degree }
+    let toDegrees(x: Float64): Float64 { x / degree }
 
 Rounds half up, the same on every backend (hosts' own `round` differ
 at halves).
@@ -299,7 +299,7 @@ at halves).
 The sine and cosine of `x` degrees, reducing it to an octant first, so
 multiples of 90 give exact results.
 
-    export let sincosd(x: Float64): SinCos {
+    let sincosd(x: Float64): SinCos {
       if (!isFinite(x)) { return new SinCos(NaN, NaN); }
       var r = remainder360(x);
       let q = roundHalfUp(r / 90.0);
@@ -310,7 +310,7 @@ multiples of 90 give exact results.
 The sine and cosine of `x + t` degrees, for `x` in [-180, 180] and a
 small correction `t`.
 
-    export let sincosde(x: Float64, t: Float64): SinCos {
+    let sincosde(x: Float64, t: Float64): SinCos {
       let q = if (isFinite(x)) { roundHalfUp(x / 90.0) } else { 0.0 };
       let r = toRadians(angRound(x - 90.0 * q + t));
       quadrant(r.sin(), r.cos(), q.toInt32Unsafe(), x)
@@ -338,7 +338,7 @@ small correction `t`.
 `atan2(y, x)` in degrees, reducing to the first octant first, so
 results on the axes and diagonals are exact.
 
-    export let atan2d(y0: Float64, x0: Float64): Float64 {
+    let atan2d(y0: Float64, x0: Float64): Float64 {
       var y = y0;
       var x = x0;
       var q = 0;
@@ -365,7 +365,7 @@ results on the axes and diagonals are exact.
 
 A unit vector in the direction of (x, y).
 
-    export let norm2(x: Float64, y: Float64): SinCos {
+    let norm2(x: Float64, y: Float64): SinCos {
       let r = hypot(x, y);
       new SinCos(x / r, y / r)
     }

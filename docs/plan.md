@@ -40,8 +40,9 @@ backend, a JavaScript frontend, and a Lua game server should agree.
 Built and tested on all seven backends, plus Temper's interpreter, Lua
 5.1, and LuaJIT:
 
-- Math helpers (`math.temper.md`): hypot, cbrt, atanh, copySign, exact
-  degree reduction, `sincosd`, `atan2d`, and error-free sums.
+- Math helpers (`math.temper.md`), internal: hypot, cbrt, atanh,
+  copySign, exact degree reduction, `sincosd`, `atan2d`, and error-free
+  sums.
 - Ellipsoids by `(a, f)`, `(a, b)`, or a radius, oblate or prolate;
   WGS84, GRS80, and IAU WGCCRE 2015 bodies.
 - Frames: geodetic ⇄ ECEF (closed form, after Vermeille), ENU, NED,
@@ -99,6 +100,14 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   narrower; and cutting lines and polygons at the antimeridian
   (`antimeridian.temper.md`), as RFC 7946 asks, holes and polar rings
   included. The tour reads GeoJSON too.
+- Simplification (`simplify.temper.md`): Douglas and Peucker's
+  algorithm for lines and rings, with tolerances in meters for
+  geodesic and rhumb edges (the distance to the nearest point of the
+  edge, by iteration) and degrees for planar ones; rings keep four
+  positions or more. Clipping (`clip.temper.md`) to boxes, across the
+  antimeridian too, with planar edges: lines by Liang and Barsky's
+  method, and polygons by tracing arcs round the box, so holes become
+  notches and separate parts stay separate.
 
 ## Phase 1: geodesics and points
 
@@ -137,10 +146,14 @@ Left to do:
 2. **Shapes and GeoJSON:** GeoJSON (RFC 7946) parse, validate, and
    format, winding, and point in polygon with an explicit edge model
    (planar, geodesic, rhumb), bounding boxes computed from shapes, and
-   cutting at the antimeridian are built. Next: robust predicates (exact orientation, so
+   cutting at the antimeridian, simplification, and planar clipping are
+   built. Next: robust predicates (exact orientation, so
    points within rounding of a planar edge are decided exactly),
-   checking that holes lie inside their exterior ring, simplification,
-   and clipping. Faster repeated point in polygon tests (an index of
+   checking that holes lie inside their exterior ring, clipping rhumb
+   edges (exact, as straight lines in Mercator's plane) and geodesic
+   ones (whose box sides along parallels aren't geodesics, so they
+   need a decision), Visvalingam and Whyatt's simplification (by
+   area), and simplification that keeps rings from crossing. Faster repeated point in polygon tests (an index of
    edges by latitude) when big polygons call for it.
 3. **Cells:** Open Location Code, S2-compatible cell IDs,
    H3-compatible indexing, each with its official test data
@@ -170,17 +183,37 @@ Vincenty (mentioned only to show where it fails); units and time zones.
 1. Point in polygon's default edge model: none for now (always
    explicit, `planarEdges` being what GeoJSON reads); keep it that way,
    or default to planar?
+
+is it risky to default to planar? what do people expect?
+
 2. S2 and H3 compatibility under Apache-2.0 OR MIT: clean-room from
    documents, or Apache-only modules?
+
+i'd prefer clean room if it limits our normal licensing otherwise.
+
 3. hypot, cbrt, atanh, and Float64 bit casts: core additions, or
    library code as now?
+
+we can todo core additions for later. juggling too much right now. so do them here for now, but keep them internal.
+
 4. Deterministic trigonometry: a std proposal later, or never?
+
+can todo this also.
+
 5. The IAU body radii were transcribed from the 2015 report's tables;
    check them against the report itself (and any newer report) before
    1.0.
+
+sounds good.
+
 6. GeoJSON positions with a fourth number or more: refused now (RFC
    7946 lets parsers ignore them, but ignoring them loses data on a
    round trip); keep them instead, as extra numbers on a `Position`?
+
+what do people expect?
+
 7. Generic names (`Point`, `Polygon`, `Feature`) for the GeoJSON
    objects, meant as Geodessa's shapes for WKT and WKB later too: keep
    them, or prefix them (`GeoJsonPoint`)?
+
+if we don't need to prefix, let's not, since modules already namespace across temper and backends.

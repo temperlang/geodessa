@@ -183,8 +183,9 @@ jobs:
   # tests/tmcoords/TMcoords-sample.dat, by numerical integration, by an
   # independent geohash implementation, by GeographicLib's JavaScript
   # DMS, from first principles in decimal arithmetic for UTM, UPS,
-  # and MGRS, by exact and spherical point in polygon methods, and by
-  # independent bounding box and antimeridian methods;
+  # and MGRS, by exact and spherical point in polygon methods, by
+  # independent bounding box and antimeridian methods, and by exact and
+  # spherical simplification and exact clipping;
   # regenerating them must change nothing.
   generated:
     runs-on: ubuntu-24.04
@@ -208,6 +209,8 @@ jobs:
           uv run --python 3.11 scripts/utm.py
           uv run --python 3.11 scripts/pip.py
           uv run --python 3.11 scripts/antimeridian.py
+          uv run --python 3.11 scripts/simplify.py
+          uv run --python 3.11 scripts/clip.py
           uv run --python 3.11 scripts/coastlines.py
           npm ci --prefix scripts/js --no-audit --no-fund
           node scripts/js/dms.mjs

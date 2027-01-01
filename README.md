@@ -18,8 +18,9 @@ geodesic polygon areas and perimeters, rhumb lines, coordinate strings
 (DMS and friends, and ISO 6709), UTM, UPS, and MGRS, geohashes (with
 Redis's 52-bit scores, and boxes covered with cells),
 Web Mercator tiles, GeoJSON read, checked, and written, and point in
-polygon, bounding boxes, and cutting at the antimeridian, with planar,
-geodesic, or rhumb edges. Geodessa stays
+polygon, bounding boxes, cutting at the antimeridian, and
+simplification, with planar, geodesic, or rhumb edges, and clipping to
+boxes, with planar edges. Geodessa stays
 beta until Temper's translations reach 1.0, and the API will change.
 
 ## Example
@@ -120,6 +121,14 @@ let ferry = parseGeoJson("{\"type\":\"LineString\",\"coordinates\":[[170,45],[-1
 geoJsonBounds(ferry, planarEdges, true);     // 45°N 170°E to 45°N 170°W
 formatGeoJson(cutGeoJsonAtAntimeridian(ferry, planarEdges));
 // {"type":"MultiLineString","coordinates":[[[170.0,45.0],[180.0,45.0]],[[-180.0,45.0],[-170.0,45.0]]]}
+
+// Simplified within 100 m along the ground; and clipped to a box.
+let path = parseGeoJson("{\"type\":\"LineString\",\"coordinates\":[[0,0],[1,0.0001],[2,0],[2,1]]}");
+formatGeoJson(simplifyGeoJson(path, 100.0, new GeodesicEdgeModel(wgs84.geodesic())));
+// {"type":"LineString","coordinates":[[0.0,0.0],[2.0,0.0],[2.0,1.0]]}
+let box = new BoundingBox(new LatLon(30.0, 45.0), new LatLon(90.0, 180.0));
+formatGeoJson(clipGeoJson(zone, box, planarEdges));
+// {"type":"Polygon","coordinates":[[[90.0,30.0],[90.0,60.0],[45.0,60.0],[45.0,30.0],[90.0,30.0]]]}
 ```
 
 Points are objects, `LatLon` (or `GeodeticPoint`, with a height),
@@ -181,6 +190,20 @@ Cutting at the antimeridian ([src/antimeridian.temper.md](src/antimeridian.tempe
 into multilines and multipolygons, as RFC 7946 asks, crossing where
 each edge model's edge does; holes stay holes, and polygons around a
 pole are closed along the antimeridian to it. What's cut stays cut.
+
+Simplification ([src/simplify.temper.md](src/simplify.temper.md)):
+`simplifyGeoJson` for any GeoJSON object, and `simplifyPath` for lists
+of `LatLon`s, drop positions by Douglas and Peucker's algorithm, within
+a tolerance in meters along the ground for geodesic and rhumb edges
+(degrees, in the plane, for planar ones). Lines keep their ends, and
+rings close and keep four positions or more; each line and ring is
+simplified alone, so a large tolerance can make rings cross.
+
+Clipping ([src/clip.temper.md](src/clip.temper.md)): `clipGeoJson`
+keeps the part of any GeoJSON object in a `BoundingBox`, across the
+antimeridian too, with planar edges: lines in pieces, and polygons as
+the pieces of their area, holes cut into notches where the box crosses
+them. Geodesic and rhumb edges aren't supported yet.
 
 ## Accuracy
 
