@@ -9,7 +9,10 @@
 // edges.
 // Given `--geojson`, a GeoJSON feature collection, and a point, it
 // prints the collection's bounding box, and where the point is in each
-// feature's polygons.
+// feature's polygons. Given `--simplify`, a tolerance in meters, and
+// GeoJSON, it prints the GeoJSON simplified within that tolerance along
+// the ground; given `--clip`, a box's south-west and north-east corners,
+// and GeoJSON, the part of the GeoJSON in the box.
 //
 // The same program exists for each language Geodessa supports, and they all
 // print the same text for the same arguments. See demos/README.md for how
@@ -23,7 +26,7 @@ using System.Text;
 using Geodessa;
 using static Geodessa.GeodessaGlobal;
 
-const string usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
+const string usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON\n";
 
 // Prints UTF-8, whatever the console's encoding.
 Console.OutputEncoding = new UTF8Encoding(false);
@@ -37,8 +40,16 @@ static string Dms(LatLon point) => $"{FormatLatitude(point.Lat, DmsSeconds, 1)} 
 
 var area = args.Length > 0 && args[0] == "--area";
 var geojson = args.Length > 0 && args[0] == "--geojson";
-var texts = geojson ? args.Skip(2).ToArray() : area ? args.Skip(1).ToArray() : args;
-if (geojson ? args.Length != 3 : area ? texts.Length < 3 : texts.Length != 2)
+var simplify = args.Length > 0 && args[0] == "--simplify";
+var clip = args.Length > 0 && args[0] == "--clip";
+// How many arguments each option takes, with the option.
+var wanted = geojson || simplify ? 3 : clip ? 4 : 0;
+var texts = geojson ? args.Skip(2).ToArray()
+    : clip ? args.Skip(1).Take(2).ToArray()
+    : simplify ? Array.Empty<string>()
+    : area ? args.Skip(1).ToArray()
+    : args;
+if (wanted > 0 ? args.Length != wanted : area ? texts.Length < 3 : texts.Length != 2)
 {
     stderr.Write(usage);
     return 2;
@@ -97,6 +108,32 @@ if (geojson)
         };
         Console.Write($"feature {i} {where}\n");
     }
+    // end snippet
+    return 0;
+}
+
+if (simplify || clip)
+{
+    // A tolerance that isn't a number is NaN, which simplification refuses.
+    var tolerance = simplify && double.TryParse(args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : double.NaN;
+    // snippet: simplify
+    // GeoJSON simplified, dropping positions within so many meters of the
+    // geodesics that replace them, or clipped to a box, its edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    IGeoJson shape;
+    try
+    {
+        shape = ParseGeoJson(args[^1]);
+        shape = simplify
+            ? SimplifyGeoJson(shape, tolerance, new GeodesicEdgeModel(Wgs84.Geodesic()))
+            : ClipGeoJson(shape, new BoundingBox(points[0], points[1]), PlanarEdges);
+    }
+    catch (GeodessaException error)
+    {
+        stderr.Write($"geo: {error}\n");
+        return 2;
+    }
+    Console.Write($"{FormatGeoJson(shape)}\n");
     // end snippet
     return 0;
 }

@@ -13,13 +13,17 @@ its edges geodesics. Given `--geojson`, GeoJSON text (a feature
 collection), and a point, it prints the collection's bounding box,
 across the antimeridian when that's narrower, and where the point is in
 each feature's polygon or multipolygon, or a GeoJSON mistake and where
-it is. A coordinate string it can't read goes to standard
-error, with where the mistake is, and exit status 2.
+it is. Given `--simplify`, a tolerance in meters, and GeoJSON, it
+prints the GeoJSON simplified, positions dropped within the tolerance
+of the geodesics that replace them; given `--clip`, a box's south-west
+and north-east corners, and GeoJSON, the part of it in the box, its
+edges straight, as GeoJSON's are. A coordinate string it can't read
+goes to standard error, with where the mistake is, and exit status 2.
 
 `run.py` runs each one with the command lines in its `CASES` and
 compares the transcript with `tour/expected.txt`, so the tours double
 as a cross-language test of parsing, geodesics, rhumb lines, polygons,
-GeoJSON, and coordinate formatting. The site (`site/`) shows the tours' snippets
+GeoJSON, simplification, clipping, and coordinate formatting. The site (`site/`) shows the tours' snippets
 in every language, and checks its own JavaScript against the same
 transcript.
 

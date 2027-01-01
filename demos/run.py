@@ -80,11 +80,27 @@ CASES = [
     '{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[177,-18.3],[178.7,-18.3],[178.7,-17.3],[177,-17.3],[177,-18.3]]]},"properties":null},'
     '{"type":"Feature","geometry":{"type":"Point","coordinates":[178.4,-18.1]},"properties":null}'
     "]}' '45 -175'",
+    # Simplified within a kilometer along the ground: the wiggles of 111
+    # and 222 m go, and the 22 km spike stays.
+    "geo --simplify 1000 '"
+    '{"type":"LineString","coordinates":[[0,0],[0.5,0.001],[1,0],[1.5,0.2],[2,0],[2.5,-0.002],[3,0]]}'
+    "'",
+    # Clipped to a box that cuts through the hole, which leaves a notch.
+    "geo --clip '2 5' '8 15' '"
+    '{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[4,4],[4,6],[6,6],[6,4],[4,4]]]}'
+    "'",
+    # Clipped to a box across the antimeridian, a line already cut there.
+    "geo --clip '40 175' '50 -175' '"
+    '{"type":"MultiLineString","coordinates":[[[170,45],[180,45]],[[-180,45],[-170,45]]]}'
+    "'",
     # Mistakes.
     "geo '40.6 -73.8' '49.0 N 2.55 Q'",
     "geo '95 10' '0 0'",
     "geo '40.6 -73.8'",
     "geo --geojson '{\"type\":\"Point\",\"coordinates\":[0,95]}' '0 0'",
+    "geo --simplify -5 '{\"type\":\"LineString\",\"coordinates\":[[0,0],[1,1]]}'",
+    "geo --clip '10 0' '0 10' '{\"type\":\"Point\",\"coordinates\":[5,5]}'",
+    "geo --simplify 10 '{\"type\":\"LineString\",\"coordinates\":[[0,0]]}'",
 ]
 
 

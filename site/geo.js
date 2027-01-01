@@ -1,7 +1,7 @@
 // @ts-check
-// Geodessa's measurements for the page (app.js) and, the same way, in Node
-// for the build (playground-node.mjs), which checks what `geo` gives here
-// against the tour's transcript in every language.
+// Geodessa's measurements for the page (app.js and shapes.js) and, the
+// same way, in Node for the build (playground-node.mjs), which checks what
+// `geo` gives here against the tour's transcript in every language.
 //
 // `geo` is the tour's program, line for line: the page shows its lines
 // beside the globe, and the build runs it on the tour's command lines, on
@@ -21,7 +21,7 @@
  * @typedef {{ stdout: string, stderr: string, status: number }} Run
  */
 
-export const USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
+export const USAGE = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON\n";
 
 /**
  * A number to so many decimals, as each tour formats it.
@@ -153,6 +153,51 @@ export function geojson(g, text, point) {
 }
 
 /**
+ * GeoJSON simplified, dropping positions within so many meters of the
+ * geodesics that replace them, on WGS84.
+ *
+ * @param {Geodessa} g
+ * @param {any} shape
+ * @param {number} tolerance
+ */
+export function simplify(g, shape, tolerance) {
+  return g.simplifyGeoJson(shape, tolerance, new g.GeodesicEdgeModel(g.wgs84.geodesic()));
+}
+
+/**
+ * GeoJSON clipped to a box, its edges straight in longitude and
+ * latitude, as GeoJSON's are.
+ *
+ * @param {Geodessa} g
+ * @param {any} shape
+ * @param {Point} southWest
+ * @param {Point} northEast
+ */
+export function clip(g, shape, southWest, northEast) {
+  return g.clipGeoJson(shape, new g.BoundingBox(southWest, northEast), g.planarEdges);
+}
+
+/**
+ * GeoJSON text, read and changed, as the tour's `--simplify` and
+ * `--clip` do: the new shape, or what's wrong, as the tour says it.
+ *
+ * @param {Geodessa} g
+ * @param {string} text
+ * @param {(shape: any) => any} change
+ * @returns {{ shape: any } | { error: string }}
+ */
+export function reshape(g, text, change) {
+  try {
+    return { shape: change(g.parseGeoJson(text)) };
+  } catch (error) {
+    if (!(error instanceof g.InvalidGeoJson || error instanceof g.InvalidTolerance || error instanceof g.InvalidClip)) {
+      throw error;
+    }
+    return { error: `geo: ${String(error)}\n` };
+  }
+}
+
+/**
  * The paths to draw between two points: the geodesic, the rhumb line, and
  * the great circle of the sphere of the same mean radius, each as points
  * along the way, ends included.
@@ -184,9 +229,14 @@ export function paths(g, ellipsoid, start, end, count) {
 export function geo(g, args) {
   const isArea = args[0] === "--area";
   const isGeoJson = args[0] === "--geojson";
-  const texts = isGeoJson ? args.slice(2) : isArea ? args.slice(1) : args;
-  const fits = isGeoJson ? args.length === 3 : isArea ? texts.length >= 3 : texts.length === 2;
+  const isSimplify = args[0] === "--simplify";
+  const isClip = args[0] === "--clip";
+  // How many arguments each option takes, with the option.
+  const wanted = { "--geojson": 3, "--simplify": 3, "--clip": 4 }[args[0]];
+  const texts = isGeoJson ? args.slice(2) : isClip ? args.slice(1, 3) : isSimplify ? [] : isArea ? args.slice(1) : args;
+  const fits = wanted ? args.length === wanted : isArea ? texts.length >= 3 : texts.length === 2;
   if (!fits) return { stdout: "", stderr: USAGE, status: 2 };
+  /** @type {Point[]} */
   const points = [];
   for (const text of texts) {
     const parsed = parse(g, text);
@@ -197,6 +247,15 @@ export function geo(g, args) {
     const found = geojson(g, args[1], points[0]);
     if ("error" in found) return { stdout: "", stderr: found.error, status: 2 };
     return { stdout: found.lines.map((line) => `${line}\n`).join(""), stderr: "", status: 0 };
+  }
+  if (isSimplify || isClip) {
+    // A tolerance that isn't a number is NaN, which simplification refuses.
+    const tolerance = isSimplify && args[1].trim() ? Number(args[1]) : NaN;
+    const found = reshape(g, args[args.length - 1], (shape) =>
+      isSimplify ? simplify(g, shape, tolerance) : clip(g, shape, points[0], points[1]),
+    );
+    if ("error" in found) return { stdout: "", stderr: found.error, status: 2 };
+    return { stdout: `${g.formatGeoJson(found.shape)}\n`, stderr: "", status: 0 };
   }
   const lines = isArea ? area(g, g.wgs84, points).lines : inverse(g, g.wgs84, points[0], points[1]).lines;
   return { stdout: lines.map((line) => `${line}\n`).join(""), stderr: "", status: 0 };

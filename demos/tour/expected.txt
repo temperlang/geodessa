@@ -47,6 +47,18 @@ feature 1 outside
 feature 2 not an area
 (exit status 0)
 
+$ geo --simplify 1000 '{"type":"LineString","coordinates":[[0,0],[0.5,0.001],[1,0],[1.5,0.2],[2,0],[2.5,-0.002],[3,0]]}'
+{"type":"LineString","coordinates":[[0.0,0.0],[1.0,0.0],[1.5,0.2],[2.0,0.0],[3.0,0.0]]}
+(exit status 0)
+
+$ geo --clip '2 5' '8 15' '{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[4,4],[4,6],[6,6],[6,4],[4,4]]]}'
+{"type":"Polygon","coordinates":[[[10.0,2.0],[10.0,8.0],[5.0,8.0],[5.0,6.0],[6.0,6.0],[6.0,4.0],[5.0,4.0],[5.0,2.0],[10.0,2.0]]]}
+(exit status 0)
+
+$ geo --clip '40 175' '50 -175' '{"type":"MultiLineString","coordinates":[[[170,45],[180,45]],[[-180,45],[-170,45]]]}'
+{"type":"MultiLineString","coordinates":[[[175.0,45.0],[180.0,45.0]],[[-180.0,45.0],[-175.0,45.0]]]}
+(exit status 0)
+
 $ geo '40.6 -73.8' '49.0 N 2.55 Q'
 (standard error)
 geo: unexpected character at 12
@@ -63,11 +75,26 @@ geo: latitude must be in [-90, 90]
 
 $ geo '40.6 -73.8'
 (standard error)
-usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT
+usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON
 (exit status 2)
 
 $ geo --geojson '{"type":"Point","coordinates":[0,95]}' '0 0'
 (standard error)
 geo: latitude must be in [-90, 90] at $['coordinates'][1]
+(exit status 2)
+
+$ geo --simplify -5 '{"type":"LineString","coordinates":[[0,0],[1,1]]}'
+(standard error)
+geo: tolerance must be 0 or more
+(exit status 2)
+
+$ geo --clip '10 0' '0 10' '{"type":"Point","coordinates":[5,5]}'
+(standard error)
+geo: a box's south must be no more than its north
+(exit status 2)
+
+$ geo --simplify 10 '{"type":"LineString","coordinates":[[0,0]]}'
+(standard error)
+geo: a line string needs 2 or more positions at $['coordinates']
 (exit status 2)
 

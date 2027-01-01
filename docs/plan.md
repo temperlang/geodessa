@@ -107,7 +107,8 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   positions or more. Clipping (`clip.temper.md`) to boxes, across the
   antimeridian too, with planar edges: lines by Liang and Barsky's
   method, and polygons by tracing arcs round the box, so holes become
-  notches and separate parts stay separate.
+  notches and separate parts stay separate. The tour simplifies and
+  clips GeoJSON too, and the site shows both on Australia's coastline.
 
 ## Phase 1: geodesics and points
 
@@ -123,7 +124,7 @@ Left to do:
 - **Site:** built: a live globe (geodesic, rhumb line, and sphere
   between two points, or a polygon's area, on Earth, the Moon, Mars, or
   Saturn, with Natural Earth's coastlines), the tour in every language,
-  and the benchmarks. Still to come: geohash cells drawn on the globe,
+  simplifying and clipping a coastline live, and the benchmarks. Still to come: geohash cells drawn on the globe,
   more of the DMS formats live, and benchmarks against more of each
   language's usual libraries.
 - **Exact geodesics for large flattening:** the sixth-order series

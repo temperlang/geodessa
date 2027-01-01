@@ -367,8 +367,8 @@ language, must print the same text in all of them:
 
     uv run demos/run.py [LANGUAGE ...]
 
-The project site, in `site/` (a live globe, the tours, and the
-benchmarks), builds from Geodessa's JavaScript output, and checks the
+The project site, in `site/` (a live globe, the tours, a coastline to
+simplify and clip, and the benchmarks), builds from Geodessa's JavaScript output, and checks the
 globe's numbers against the tour's transcript; see `site/build.py`. Its
 coastlines are Natural Earth's (public domain), packed by
 `uv run scripts/coastlines.py`:

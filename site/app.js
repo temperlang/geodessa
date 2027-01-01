@@ -5,6 +5,7 @@
 
 import { Globe, Palette } from "./globe.js";
 import { area, inverse, parse, parseError, paths } from "./geo.js";
+import { Shapes } from "./shapes.js";
 
 const DEFAULT_LANGUAGE = "py";
 
@@ -754,3 +755,17 @@ if (first?.length) {
 globe.draw();
 requestAnimationFrame(spin);
 loadCoasts();
+
+// The simplifying and clipping demo, when the build gave it a shape.
+const shapes = /** @type {HTMLCanvasElement} */ ($("shapes"));
+if (shapes.dataset.shape) {
+  new Shapes(
+    g,
+    shapes,
+    /** @type {HTMLInputElement} */ ($("tolerance")),
+    /** @type {HTMLOutputElement} */ ($("tolerance-value")),
+    $("shapes-status"),
+  ).draw();
+} else {
+  $("shapes-demo").hidden = true;
+}

@@ -185,6 +185,38 @@
 <!--GEOJSON_RUN-->
           </div>
         </div>
+        <h3>Simpler shapes, and the part in a box</h3>
+        <p>
+          Lines and polygons simplified by Douglas and Peucker&#8217;s
+          algorithm, within a tolerance in meters along the ground, for
+          geodesic or rhumb edges, or in degrees for straight ones; and
+          clipped to a box, holes and all, even across the antimeridian.
+          What&#8217;s left is always some of the positions given, in order.
+        </p>
+        <div class="hero-grid">
+          <div class="hero-code">
+<!--SIMPLIFY_CODE-->
+          </div>
+          <div class="hero-out">
+<!--SIMPLIFY_RUN-->
+          </div>
+        </div>
+        <figure class="shapes-demo globe-live" id="shapes-demo">
+          <canvas id="shapes" tabindex="0" role="img" data-shape="<!--SHAPE-->" aria-describedby="shapes-status" aria-label="Australia's coastline, simplified, with the part in the dashed box filled. Drag the box to move it, drag a corner to resize it, or drag elsewhere to draw a new one. Arrow keys move it, and with Shift, resize it."></canvas>
+          <div class="shapes-tools">
+            <label for="tolerance">Tolerance</label>
+            <input id="tolerance" type="range" min="0" max="100" value="30" aria-describedby="shapes-status">
+            <output id="tolerance-value" for="tolerance"></output>
+          </div>
+          <p class="status" id="shapes-status" aria-live="polite"></p>
+          <figcaption class="small-note">
+            Australia&#8217;s coastline, from Natural Earth&#8217;s 1:110m
+            data, simplified with geodesic edges on WGS84 (blue, the original
+            in gray), then clipped to the box (orange), by Geodessa&#8217;s
+            JavaScript build, as <code>geo --simplify</code> and
+            <code>geo --clip</code> do. Drag the box or its corners.
+          </figcaption>
+        </figure>
       </div>
     </section>
 

@@ -9,7 +9,10 @@
 -- edges.
 -- Given `--geojson`, a GeoJSON feature collection, and a point, it
 -- prints the collection's bounding box, and where the point is in each
--- feature's polygons.
+-- feature's polygons. Given `--simplify`, a tolerance in meters, and
+-- GeoJSON, it prints the GeoJSON simplified within that tolerance along
+-- the ground; given `--clip`, a box's south-west and north-east corners,
+-- and GeoJSON, the part of the GeoJSON in the box.
 --
 -- The same program exists for each language Geodessa supports, and they
 -- all print the same text for the same arguments. See demos/README.md for
@@ -19,7 +22,7 @@ local geodessa = require("geodessa")
 local temper = require("temper-core")
 local wgs84, dmsSeconds = geodessa.wgs84, geodessa.dmsSeconds
 
-local usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n"
+local usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON\n"
 
 -- A point as degrees, minutes, and seconds, to a tenth of a second.
 local function dms(point)
@@ -29,11 +32,25 @@ end
 local args = { ... }
 local area = args[1] == "--area"
 local geojson = args[1] == "--geojson"
+local simplify = args[1] == "--simplify"
+local clip = args[1] == "--clip"
+-- How many arguments each option takes, with the option.
+local wanted = ({ ["--geojson"] = 3, ["--simplify"] = 3, ["--clip"] = 4 })[args[1]]
 local texts = {}
-for i = geojson and 3 or area and 2 or 1, #args do
+local first, last = 1, #args
+if geojson then
+  first = 3
+elseif clip then
+  first, last = 2, 3
+elseif simplify then
+  first = #args + 1
+elseif area then
+  first = 2
+end
+for i = first, last do
   texts[#texts + 1] = args[i]
 end
-if (geojson and #args ~= 3) or (area and #texts < 3) or (not area and not geojson and #texts ~= 2) then
+if (wanted and #args ~= wanted) or (area and #texts < 3) or (not wanted and not area and #texts ~= 2) then
   io.stderr:write(usage)
   os.exit(2)
 end
@@ -84,6 +101,34 @@ if geojson then
     end
     print(("feature %d %s"):format(i - 1, where))
   end
+  -- end snippet
+  os.exit(0)
+end
+
+if simplify or clip then
+  -- A tolerance that isn't a number is NaN, which simplification refuses.
+  local tolerance = simplify and tonumber(args[2]) or 0 / 0
+  -- snippet: simplify
+  -- GeoJSON simplified, dropping positions within so many meters of the
+  -- geodesics that replace them, or clipped to a box, its edges straight
+  -- in longitude and latitude, as GeoJSON's are.
+  local ok, shape = pcall(function()
+    local shape = geodessa.parseGeoJson(args[#args])
+    if simplify then
+      return geodessa.simplifyGeoJson(shape, tolerance, geodessa.GeodesicEdgeModel(wgs84:geodesic()))
+    end
+    return geodessa.clipGeoJson(shape, geodessa.BoundingBox(points[1], points[2]), geodessa.planarEdges)
+  end)
+  if not ok then
+    for _, kind in ipairs({ geodessa.InvalidGeoJson, geodessa.InvalidTolerance, geodessa.InvalidClip }) do
+      if temper.instance_of(shape, kind) then
+        io.stderr:write("geo: ", shape:toString(), "\n")
+        os.exit(2)
+      end
+    end
+    error(shape, 0)
+  end
+  print(geodessa.formatGeoJson(shape))
   -- end snippet
   os.exit(0)
 end

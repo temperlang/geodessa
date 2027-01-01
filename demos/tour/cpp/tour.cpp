@@ -9,14 +9,19 @@
 // edges.
 // Given `--geojson`, a GeoJSON feature collection, and a point, it
 // prints the collection's bounding box, and where the point is in each
-// feature's polygons.
+// feature's polygons. Given `--simplify`, a tolerance in meters, and
+// GeoJSON, it prints the GeoJSON simplified within that tolerance along
+// the ground; given `--clip`, a box's south-west and north-east corners,
+// and GeoJSON, the part of the GeoJSON in the box.
 //
 // The same program exists for each language Geodessa supports, and they all
 // print the same text for the same arguments. See demos/README.md for how
 // to run them.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -24,7 +29,9 @@
 
 #include "geodessa/init.hpp"
 
+using geodessa::BoundingBox;
 using geodessa::FeatureCollection;
+using geodessa::GeodesicEdgeModel;
 using geodessa::InvalidCoordinate;
 using geodessa::InvalidGeoJson;
 using geodessa::LatLon;
@@ -34,7 +41,7 @@ using geodessa::Sphere;
 using geodessa::dmsSeconds;
 using geodessa::wgs84;
 
-static char const usage[] = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
+static char const usage[] = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON\n";
 
 // A number, as printf formats it.
 static std::string format(char const * spec, double x) {
@@ -50,17 +57,18 @@ static std::string dms(std::shared_ptr<LatLon> const & point) {
 }
 
 int main(int argc, char ** argv) {
-  std::vector<std::string> texts(argv + 1, argv + argc);
-  std::vector<std::string> args = texts;
-  bool area = !texts.empty() && texts[0] == "--area";
-  bool geojson = !texts.empty() && texts[0] == "--geojson";
-  if (area) {
-    texts.erase(texts.begin());
-  }
-  if (geojson) {
-    texts.erase(texts.begin(), texts.begin() + std::min<std::size_t>(2, texts.size()));
-  }
-  if (geojson ? args.size() != 3 : area ? texts.size() < 3 : texts.size() != 2) {
+  std::vector<std::string> args(argv + 1, argv + argc);
+  bool area = !args.empty() && args[0] == "--area";
+  bool geojson = !args.empty() && args[0] == "--geojson";
+  bool simplify = !args.empty() && args[0] == "--simplify";
+  bool clip = !args.empty() && args[0] == "--clip";
+  // How many arguments each option takes, with the option.
+  std::size_t wanted = geojson || simplify ? 3 : clip ? 4 : 0;
+  // The coordinate strings, from and to.
+  std::size_t from = std::min(args.size(), geojson ? 2 : area || clip ? 1 : simplify ? args.size() : 0);
+  std::size_t to = clip ? std::min<std::size_t>(3, args.size()) : args.size();
+  std::vector<std::string> texts(args.begin() + from, args.begin() + to);
+  if (wanted ? args.size() != wanted : area ? texts.size() < 3 : texts.size() != 2) {
     std::cerr << usage;
     return 2;
   }
@@ -114,6 +122,35 @@ int main(int argc, char ** argv) {
       }
       std::cout << "feature " << i << " " << where << "\n";
     }
+    // end snippet
+    return 0;
+  }
+
+  if (simplify || clip) {
+    // A tolerance that isn't a number is NaN, which simplification refuses.
+    double tolerance = std::nan("");
+    if (simplify && !args[1].empty()) {
+      char * end = nullptr;
+      double x = std::strtod(args[1].c_str(), &end);
+      if (*end == '\0') tolerance = x;
+    }
+    // snippet: simplify
+    // GeoJSON simplified, dropping positions within so many meters of the
+    // geodesics that replace them, or clipped to a box, its edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    auto shape = geodessa::parseGeoJson(args.back());
+    if (shape.has_value()) {
+      shape = simplify ? geodessa::simplifyGeoJson(shape.value(), tolerance, GeodesicEdgeModel::make(wgs84()->geodesic()))
+                       : geodessa::clipGeoJson(shape.value(), BoundingBox::make((*points)[0], (*points)[1]),
+                                               geodessa::planarEdges());
+    }
+    if (!shape.has_value()) {
+      // GeoJSON's mistakes say where, as their toString gives them.
+      auto invalid = std::dynamic_pointer_cast<InvalidGeoJson>(shape.error());
+      std::cerr << "geo: " << (invalid ? invalid->toString() : shape.error()->get_message()).str() << "\n";
+      return 2;
+    }
+    std::cout << geodessa::formatGeoJson(shape.value()).value().str() << "\n";
     // end snippet
     return 0;
   }

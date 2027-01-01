@@ -9,7 +9,10 @@
 // edges.
 // Given `--geojson`, a GeoJSON feature collection, and a point, it
 // prints the collection's bounding box, and where the point is in each
-// feature's polygons.
+// feature's polygons. Given `--simplify`, a tolerance in meters, and
+// GeoJSON, it prints the GeoJSON simplified within that tolerance along
+// the ground; given `--clip`, a box's south-west and north-east corners,
+// and GeoJSON, the part of the GeoJSON in the box.
 //
 // The same program exists for each language Geodessa supports, and they
 // all print the same text for the same arguments. See demos/README.md for
@@ -17,23 +20,30 @@
 
 import process from "node:process";
 import {
+  BoundingBox,
   FeatureCollection,
+  GeodesicEdgeModel,
+  InvalidClip,
   InvalidCoordinate,
   InvalidGeoJson,
+  InvalidTolerance,
   MultiPolygon,
   Polygon,
   Sphere,
+  clipGeoJson,
   dmsSeconds,
+  formatGeoJson,
   formatLatitude,
   formatLongitude,
   geoJsonBounds,
   parseGeoJson,
   parseLatLon,
   planarEdges,
+  simplifyGeoJson,
   wgs84,
 } from "geodessa";
 
-const usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT\n";
+const usage = "usage: geo FROM TO | geo --area POINT POINT POINT... | geo --geojson GEOJSON POINT | geo --simplify METERS GEOJSON | geo --clip SOUTHWEST NORTHEAST GEOJSON\n";
 
 // A point as degrees, minutes, and seconds, to a tenth of a second.
 function dms(point) {
@@ -49,8 +59,12 @@ function main() {
   const args = process.argv.slice(2);
   const area = args[0] === "--area";
   const geojson = args[0] === "--geojson";
-  const texts = geojson ? args.slice(2) : area ? args.slice(1) : args;
-  if (geojson ? args.length !== 3 : area ? texts.length < 3 : texts.length !== 2) {
+  const simplify = args[0] === "--simplify";
+  const clip = args[0] === "--clip";
+  const texts = geojson ? args.slice(2) : clip ? args.slice(1, 3) : simplify ? [] : area ? args.slice(1) : args;
+  // How many arguments each option takes, with the option.
+  const wanted = { "--geojson": 3, "--simplify": 3, "--clip": 4 }[args[0]];
+  if (wanted ? args.length !== wanted : area ? texts.length < 3 : texts.length !== 2) {
     process.stderr.write(usage);
     return 2;
   }
@@ -96,6 +110,29 @@ function main() {
       const inArea = shape instanceof Polygon || shape instanceof MultiPolygon;
       console.log(`feature ${i} ${inArea ? shape.locate(points[0], planarEdges).toString() : "not an area"}`);
     });
+    // end snippet
+    return 0;
+  }
+
+  if (simplify || clip) {
+    // A tolerance that isn't a number is NaN, which simplification refuses.
+    const tolerance = simplify && args[1].trim() ? Number(args[1]) : NaN;
+    // snippet: simplify
+    // GeoJSON simplified, dropping positions within so many meters of the
+    // geodesics that replace them, or clipped to a box, its edges straight
+    // in longitude and latitude, as GeoJSON's are.
+    let shape;
+    try {
+      shape = parseGeoJson(args.at(-1));
+      shape = simplify
+        ? simplifyGeoJson(shape, tolerance, new GeodesicEdgeModel(wgs84.geodesic()))
+        : clipGeoJson(shape, new BoundingBox(points[0], points[1]), planarEdges);
+    } catch (error) {
+      if (!(error instanceof InvalidGeoJson || error instanceof InvalidTolerance || error instanceof InvalidClip)) throw error;
+      process.stderr.write(`geo: ${error.toString()}\n`);
+      return 2;
+    }
+    console.log(formatGeoJson(shape));
     // end snippet
     return 0;
   }

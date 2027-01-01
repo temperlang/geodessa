@@ -9,7 +9,8 @@
     python3 -m http.server --bind 127.0.0.1 -d site/build
 
 The pages are static: everything on them is built in here, and their
-small scripts only switch the language tabs and run the globe. Type-checks
+small scripts only switch the language tabs and run the globe and the
+simplifying and clipping demo. Type-checks
 those scripts with TypeScript first (`--no-check` skips that, for a quick
 look).
 
@@ -21,7 +22,8 @@ or takes it from what CI checks:
   Node (`playground-node.mjs`) against the built `lib/`, for every command
   line in `demos/run.py`'s `CASES`, and fails unless what it prints is
   exactly that line's transcript in `demos/tour/expected.txt`, which CI
-  checks every language's tour prints. The globe's examples are among
+  checks every language's tour prints. The demo (`shapes.js`) simplifies
+  and clips with `geo.js`'s own functions, which those lines check. The globe's examples are among
   those lines, and what it shows before any script runs is from that run.
 - The tour's code is the `snippet:` parts of each language's tour in
   `demos/tour/`, and its output from `expected.txt`.
@@ -72,13 +74,14 @@ LANGUAGES = [
 DEFAULT_LANGUAGE = "py"
 
 # The tour's command lines the sections show, by snippet: the first of
-# demos/run.py's CASES that starts so.
+# demos/run.py's CASES that starts so, or of each, for a tuple.
 RUNS = {
     "inverse": "geo '40.6 -73.8' '49.01666667 2.55'",
     "parse": "geo '40.6 -73.8' '49.0 N 2.55 Q'",
     "area": "geo --area '25.774 -80.19' '18.466 -66.118' '32.321 -64.757'",
     # The tour's GeoJSON command line, found among its CASES in main().
     "geojson": "geo --geojson '{\"type\":\"FeatureCollection\"",
+    "simplify": ("geo --simplify ", "geo --clip "),
 }
 
 # The globe's examples, each a tour command line the build checks: its
@@ -107,7 +110,7 @@ IMPORTS = {
 ENTRIES = ["geodessa"]
 
 # The page's own scripts, copied as they are.
-SCRIPTS = ["app.js", "globe.js", "geo.js"]
+SCRIPTS = ["app.js", "globe.js", "geo.js", "shapes.js"]
 
 
 def esc(text):
@@ -524,20 +527,69 @@ def bench_parts():
 COASTLINES = DATA / "coastline-110m.json"
 
 
+# The shape the simplifying and clipping demo starts from: the coastline
+# that goes round this point (Alice Springs), Australia's.
+SHAPE_INSIDE = (133.9, -23.7)
+
+
+def coast_lines(packed):
+    """The packed coastlines as lists of longitude and latitude pairs, in
+    degrees: each line's first pair as is and each next a difference, in
+    1/scale degrees."""
+    out = []
+    for line in packed["lines"]:
+        lon = lat = 0
+        points = []
+        for i in range(0, len(line), 2):
+            lon += line[i]
+            lat += line[i + 1]
+            points.append((lon / packed["scale"], lat / packed["scale"]))
+        out.append(points)
+    return out
+
+
+def around(ring, point):
+    """Whether a closed ring goes round a point, by crossings."""
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def shape_json(packed):
+    """The demo's shape, as GeoJSON text: the closed coastline round
+    SHAPE_INSIDE, as a polygon."""
+    rings = [line for line in coast_lines(packed) if line[0] == line[-1] and around(line, SHAPE_INSIDE)]
+    if len(rings) != 1:
+        raise SystemExit(f"{rel(COASTLINES)} should have one closed coastline round {SHAPE_INSIDE}, not {len(rings)}.")
+    shape = {"type": "Polygon", "coordinates": [[list(p) for p in rings[0]]]}
+    return json.dumps(shape, separators=(",", ":"))
+
+
 def coast_parts():
     """Natural Earth's coastlines, as scripts/coastlines.py packs them,
-    for the globe to fetch once it's drawn; without them, the globe
-    shows its graticule alone."""
+    for the globe to fetch once it's drawn, and one of them for the
+    simplifying and clipping demo; without them, the globe shows its
+    graticule alone, and the demo doesn't show."""
     if not COASTLINES.exists():
-        return {"COASTS": "", "COAST_NOTE": " The globe has no coastlines yet, only its graticule.", "DATA_CREDIT": ""}
+        return {
+            "COASTS": "",
+            "COAST_NOTE": " The globe has no coastlines yet, only its graticule.",
+            "DATA_CREDIT": "",
+            "SHAPE": "",
+        }
     shutil.copyfile(COASTLINES, OUT / COASTLINES.name)
-    source = json.loads(COASTLINES.read_text(encoding="utf-8"))["source"]
+    packed = json.loads(COASTLINES.read_text(encoding="utf-8"))
+    source = packed["source"]
     if not source.startswith("Made with Natural Earth"):
         raise SystemExit(f"{rel(COASTLINES)} should credit Natural Earth.")
     return {
         "COASTS": f' data-coasts="{COASTLINES.name}"',
         "COAST_NOTE": "",
         "DATA_CREDIT": ' Coastlines: made with <a href="https://www.naturalearthdata.com/">Natural Earth</a>, public domain.',
+        "SHAPE": esc(shape_json(packed)),
     }
 
 
@@ -638,6 +690,8 @@ def main():
     (OUT / ".nojekyll").touch()
     for name in ["style.css", *SCRIPTS]:
         shutil.copyfile(SITE / name, OUT / name)
+    # Each module before those that import it, so its hash is final.
+    link_modules("shapes.js")
     link_modules("app.js")
 
     page = (SITE / "index.html").read_text(encoding="utf-8")
@@ -659,10 +713,11 @@ def main():
         "ACCURACY": accuracy_html(),
         "START": start_html(),
     }
-    for name, start in RUNS.items():
-        line = next(case for case in cases if case.startswith(start))
+    for name, starts in RUNS.items():
+        starts = (starts,) if isinstance(starts, str) else starts
+        lines = [next(case for case in cases if case.startswith(start)) for start in starts]
         parts[f"{name.upper()}_CODE"] = lang_code(name)
-        parts[f"{name.upper()}_RUN"] = run_html(line, results)
+        parts[f"{name.upper()}_RUN"] = "\n".join(run_html(line, results) for line in lines)
     (OUT / "index.html").write_text(fill(page, parts, "index.html"), encoding="utf-8")
 
     bench = (SITE / "benchmarks.html").read_text(encoding="utf-8")
