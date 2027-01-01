@@ -188,53 +188,92 @@ The part of the segment from `a` to `b` in the box, by Liang and
 Barsky's method: the range of the segment's parameter `t`, from 0 at
 `a` to 1 at `b`, inside each side, narrowed side by side; null when
 it's empty. Its ends are `a` and `b` themselves when the range reaches
-them, and otherwise where the segment crosses the side that ended the
-range, exactly on that side.
+them (`fromA` and `toB`), and otherwise where the segment crosses the
+side that ended the range, exactly on that side.
 
-    class Visible(public t0: Float64, public t1: Float64, public from: Position, public to: Position) {}
+The range's ends are compared exactly, by signs: each side's `t` is a
+quotient of differences, and the comparison of two, one from a
+meridian and one from a parallel, is which side of the segment their
+corner is on (see orientation.temper.md). So a segment within rounding
+of a corner misses the box or crosses it as it truly does.
+
+    class Visible(public fromA: Boolean, public toB: Boolean, public from: Position, public to: Position) {}
 
     let visiblePart(a: Position, b: Position, box: ClipBox): Visible? {
       let dx = b.lon - a.lon;
       let dy = b.lat - a.lat;
-      var t0 = 0.0;
-      var t1 = 1.0;
+      // The sides that set the range's ends, or -1 for 0 and 1.
       var side0 = -1;
       var side1 = -1;
       for (var k = 0; k < 4; k += 1) {
-        let p = when (k) {
-          0 -> -dx;
-          1 -> dx;
-          2 -> -dy;
-          else -> dy;
-        };
-        let q = when (k) {
-          0 -> a.lon - box.west;
-          1 -> box.east - a.lon;
-          2 -> a.lat - box.south;
-          else -> box.north - a.lat;
-        };
-        if (isZero(p)) {
+        let d = if (k < 2) { dx } else { dy };
+        if (isZero(d)) {
+          // Parallel to the side: out when a is beyond it.
+          let q = when (k) {
+            0 -> a.lon - box.west;
+            1 -> box.east - a.lon;
+            2 -> a.lat - box.south;
+            else -> box.north - a.lat;
+          };
           if (lt0(q)) { return null; }
           continue;
         }
-        let r = q / p;
-        if (p < 0.0) {
-          if (r > t1) { return null; }
-          if (r > t0) {
-            t0 = r;
-            side0 = k;
-          }
+        // Entering: the west side going east, and so on.
+        let entering = (k == 0 || k == 2) == (d > 0.0);
+        let vsStart = if (side0 < 0) { sideVsEnd(k, a, b, box, false) } else { sideVsSide(k, side0, a, b, box) };
+        let vsEnd = if (side1 < 0) { sideVsEnd(k, a, b, box, true) } else { sideVsSide(k, side1, a, b, box) };
+        if (entering) {
+          if (vsEnd > 0) { return null; }
+          if (vsStart > 0) { side0 = k; }
         } else {
-          if (r < t0) { return null; }
-          if (r < t1) {
-            t1 = r;
-            side1 = k;
-          }
+          if (vsStart < 0) { return null; }
+          if (vsEnd < 0) { side1 = k; }
         }
       }
-      let from = if (side0 < 0) { a } else if (t0 == 1.0) { b } else { crossing(a, b, side0, box) };
-      let to = if (side1 < 0) { b } else if (isZero(t1)) { a } else { crossing(a, b, side1, box) };
-      new Visible(t0, t1, from, to)
+      let from = if (side0 < 0) { a } else if (sideVsEnd(side0, a, b, box, true) == 0) { b } else { crossing(a, b, side0, box) };
+      let to = if (side1 < 0) { b } else if (sideVsEnd(side1, a, b, box, false) == 0) { a } else { crossing(a, b, side1, box) };
+      new Visible(side0 < 0, side1 < 0, from, to)
+    }
+
+Side `k`'s `t` is `(side - a) / (b - a)`, in longitude for the west (0)
+and east (1) sides and latitude for the south (2) and north (3). Its
+sign less 0 (or, with `atB`, less 1, `(side - b) / (b - a)`), exactly:
+
+    let sideVsEnd(k: Int, a: Position, b: Position, box: ClipBox, atB: Boolean): Int {
+      let end = if (atB) { b } else { a };
+      if (k < 2) {
+        signOf(sideOf(k, box) - end.lon) * signOf(b.lon - a.lon)
+      } else {
+        signOf(sideOf(k, box) - end.lat) * signOf(b.lat - a.lat)
+      }
+    }
+
+The sign of side `i`'s `t` less side `j`'s. Along the same axis, it's
+the sides' order; across, with `i` a meridian at `x` and `j` a
+parallel at `y`, `t_i - t_j` is `((x - ax) dy - (y - ay) dx) / (dx
+dy)`, whose numerator is minus the orientation of `a`, `b`, and the
+corner `(x, y)`.
+
+    let sideVsSide(i: Int, j: Int, a: Position, b: Position, box: ClipBox): Int {
+      let dx = signOf(b.lon - a.lon);
+      let dy = signOf(b.lat - a.lat);
+      if ((i < 2) == (j < 2)) {
+        return signOf(sideOf(i, box) - sideOf(j, box)) * (if (i < 2) { dx } else { dy });
+      }
+      let x = sideOf(if (i < 2) { i } else { j }, box);
+      let y = sideOf(if (i < 2) { j } else { i }, box);
+      let turn = signOf(orient2d(a.lon, a.lat, b.lon, b.lat, x, y));
+      let meridianFirst = -turn * dx * dy;
+      if (i < 2) { meridianFirst } else { -meridianFirst }
+    }
+
+    let sideOf(k: Int, box: ClipBox): Float64 {
+      when (k) {
+        0 -> box.west;
+        1 -> box.east;
+        2 -> box.south;
+        else -> box.north;
+      }
     }
 
 Where the segment crosses a side (west, east, south, then north), from
@@ -299,14 +338,14 @@ ring's positions but its closing one when `start` isn't 0.
           open = false;
           continue;
         }
-        if (!open || !isZero(v.t0)) {
+        if (!open || !v.fromA) {
           addRun(out, run.toList());
           run = new ListBuilder<Position>();
           run.add(v.from);
         }
         let last = run[run.length - 1];
         if (last.lat != v.to.lat || last.lon != v.to.lon) { run.add(v.to); }
-        open = v.t1 == 1.0;
+        open = v.toB;
         if (!open) {
           addRun(out, run.toList());
           run = new ListBuilder<Position>();
@@ -368,8 +407,8 @@ runs along a side and back.
           holes.add(rings[r]);
           continue;
         }
-        let area = planarArea(ring);
-        if ((r == 0 && area < 0.0) || (r > 0 && area > 0.0)) {
+        let sign = planarAreaSign(ring);
+        if ((r == 0 && sign < 0) || (r > 0 && sign > 0)) {
           let reversed = ring.toListBuilder();
           reversed.reverse();
           ring = reversed.toList();
@@ -456,14 +495,14 @@ The pieces, traced round the box from the arcs.
         }
         ring.add(ring[0]);
         let closed = withoutSpikes(deduplicated(ring.toList()));
-        if (closed.length >= 4 && !isZero(planarArea(closed))) { out.add(closed); }
+        if (closed.length >= 4 && planarAreaSign(closed) != 0) { out.add(closed); }
       }
       out.toList()
     }
 
 A closed ring without the spikes a ring running along a side and back
-leaves: positions where the ring turns right round, found exactly when
-they're on the box's sides.
+leaves: positions where the ring turns right round, found exactly (see
+orientation.temper.md).
 
     let withoutSpikes(ring: List<Position>): List<Position> {
       var open = ring.slice(0, ring.length - 1);
@@ -490,12 +529,12 @@ they're on the box's sides.
     }
 
     let turnsBack(a: Position, b: Position, c: Position): Boolean {
-      let ux = b.lon - a.lon;
-      let uy = b.lat - a.lat;
-      let vx = c.lon - b.lon;
-      let vy = c.lat - b.lat;
-      isZero(ux * vy - uy * vx) && ux * vx + uy * vy < 0.0
+      if (signOf(orient2d(a.lon, a.lat, b.lon, b.lat, c.lon, c.lat)) != 0) { return false; }
+      // On a line, so it turns back when c is on a's side of b.
+      reverses(a.lon, b.lon, c.lon) || reverses(a.lat, b.lat, c.lat)
     }
+
+    let reverses(p: Float64, q: Float64, r: Float64): Boolean { signOf(q - p) * signOf(r - q) < 0 }
 
 ## Tests
 
@@ -798,4 +837,35 @@ doesn't change when clipped again.
       assert(lines >= 60 && points >= 1000) { "${lines.toString()} ${points.toString()}" }
       let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
       assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+    }
+
+Which sides a segment crosses, and whether it misses the box, are
+decided exactly (see orientation.temper.md), so a segment within
+rounding of a corner, or ending within rounding of a side, is in the
+box or not as it truly is; cases from scripts/orientation.py
+(orientation-cases.temper.md). And spikes are found exactly.
+
+    test("segments within rounding of corners and sides") {
+      let failures = new ListBuilder<String>();
+      var count = 0;
+      for (let line of clipEdgeCaseText.split("\n")) {
+        let v = line.split(" ");
+        if (v[0] != "clip") { continue; }
+        let n = v.slice(1, v.length).map { x => x.toFloat64() orelse panic() };
+        let box = new ClipBox(n[1], n[2], n[3], n[4]);
+        let a = new Position(new LatLon(n[5], n[6]));
+        let b = new Position(new LatLon(n[7], n[8]));
+        let part = visiblePart(a, b, box);
+        let got = if (part == null) { -1 } else { (if (part.fromA) { 2 } else { 0 }) + (if (part.toB) { 1 } else { 0 }) };
+        count += 1;
+        if (got.toFloat64() != n[0]) { failures.add("${line}: ${got.toString()}"); }
+      }
+      assert(count >= 150) { count.toString() }
+      let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
+      assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+      // On the line y = 3x, exactly, though the differences round.
+      let p = fn (x: Float64): Position { new Position(new LatLon(3.0 * x, x)) };
+      assert(turnsBack(p(1234.5000000000064), p(3.051757812500007e-5), p(98.76562500000034)));
+      assert(!turnsBack(p(3.051757812500007e-5), p(98.76562500000034), p(1234.5000000000064)));
+      assert(!turnsBack(p(1234.5000000000064), p(3.051757812500007e-5), new Position(new LatLon(3.0 * 98.76562500000034 + 1.0e-12, 98.76562500000034))));
     }

@@ -33,12 +33,14 @@ self-intersecting ring's loops alternate, whichever way they wind.
 
 A point on an edge or a vertex is on the boundary, `pointOnBoundary`,
 which `contains` counts as inside (the polygon is closed). Whether a
-point is on an edge is decided in floating point, without tolerances:
-exactly for vertices, edges along meridians, and planar edges with
-exactly representable crossings (horizontal ones, say), and along the
-equator for geodesics. A point within rounding of an edge elsewhere
-(nanometers, for geodesics) may come out on either side of it, or on
-it. A point at a pole is on the boundary only when a vertex is there.
+point is on an edge is decided without tolerances: exactly for planar
+edges, in exact arithmetic where rounding could matter (see
+orientation.temper.md), and for vertices and edges along meridians with
+any edge model, and along the equator for geodesics. A point within
+rounding of a geodesic or rhumb edge elsewhere (nanometers, for
+geodesics) may come out on either side of it, or on it. A point at a
+pole is on the boundary only when a vertex is there. Zeros of either
+sign are the same.
 
 ## Edge models
 
@@ -146,13 +148,15 @@ latitude.
           continue;
         }
         let x = if (wraps) { angDiff(a.lon, point.lon).s } else { point.lon - a.lon };
-        if (isZero(x) && a.lat == lat) { return pointOnBoundary; }
+        if (isZero(x) && ieeeEq(a.lat, lat)) { return pointOnBoundary; }
         if (isZero(s)) {
           // Along a meridian.
-          if (isZero(x) && (a.lat - lat) * (b.lat - lat) <= 0.0) { return pointOnBoundary; }
+          if (isZero(x) && signOf(a.lat - lat) * signOf(b.lat - lat) <= 0) { return pointOnBoundary; }
           continue;
         }
-        if ((x < 0.0) != (x < s)) {
+        // Planar ranges by the signs of differences, which are exact.
+        let inRange = if (wraps) { (x < 0.0) != (x < s) } else { lt0(x) != lt0(point.lon - b.lon) };
+        if (inRange) {
           let above = northOf(edges, a, b, s, x, point);
           if (above == 0) { return pointOnBoundary; }
           if (above > 0) { crossings += 1; }
@@ -201,6 +205,13 @@ meridian.
 
     let northOf(edges: EdgeModel, a: LatLon, b: LatLon, s: Float64, x: Float64, p: LatLon): Int {
       if (isZero(x)) { return signOf(a.lat - p.lat); }
+      if (edges is PlanarEdgeModel) {
+        if (ieeeEq(p.lon, b.lon)) { return signOf(b.lat - p.lat); }
+        // North of the point when the point is on the edge's right
+        // going east, or its left going west, exactly.
+        let turn = signOf(orient2d(a.lon, a.lat, b.lon, b.lat, p.lon, p.lat));
+        return if (s > 0.0) { -turn } else { turn };
+      }
       if (x == s) { return signOf(b.lat - p.lat); }
       when (edges) {
         is GeodesicEdgeModel -> do {
@@ -225,12 +236,7 @@ meridian.
           let psi = psiA + (psiB - psiA) * (x / s);
           signOf(psi - r.isometricLatitude(p.lat))
         }
-        else -> do {
-          // The cross product, by its sign alone, times s's sign: exact
-          // when the differences are.
-          let d = (b.lat - a.lat) * x - s * (p.lat - a.lat);
-          if (s > 0.0) { signOf(d) } else { -signOf(d) }
-        }
+        else -> 0;
       }
     }
 
@@ -240,8 +246,6 @@ An azimuth on the side the edge goes, east (0 to 180) or west (-180 to
     let facing(azi: Float64, s: Float64): Float64 {
       if (s > 0.0) { if (azi < 0.0) { -azi } else { azi } } else { if (azi > 0.0) { -azi } else { azi } }
     }
-
-    let signOf(x: Float64): Int { if (x > 0.0) { 1 } else if (x < 0.0) { -1 } else { 0 } }
 
 ## Tests
 
@@ -493,6 +497,55 @@ algebra and Mercator coordinates, sharing no code with these.
         }
       }
       assert(count > 1000) { count.toString() }
+      let shown = failures.toList().slice(0, failures.length.min(10)).join("; ") { (s: String): String => s };
+      assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+    }
+
+Planar edges are decided exactly (see orientation.temper.md): a point
+on an edge is on the boundary even when the edge's differences round,
+and one an ulp off it is inside or outside, whichever it is. Zeros of
+either sign are the same. Cases from scripts/orientation.py
+(orientation-cases.temper.md): points rounded from edges, and nudged.
+
+    test("planar: points within rounding of edges") {
+      // Longitude 3 times latitude, exactly at each of these, though
+      // the differences round.
+      let a = new LatLon(0.7500000000000018, 3.0 * 0.7500000000000018);
+      let b = new LatLon(28.5000000000001, 3.0 * 28.5000000000001);
+      let on = new LatLon(9.765625000000043, 3.0 * 9.765625000000043);
+      let tri = new Polygon([[new Position(a), new Position(b), new Position(new LatLon(0.0, 80.0)), new Position(a)]]);
+      assert(tri.locate(on, planarEdges) == pointOnBoundary);
+      assert(tri.locate(new LatLon(on.lat + 1.0e-12, on.lon), planarEdges) == pointOutside);
+      assert(tri.locate(new LatLon(on.lat - 1.0e-12, on.lon), planarEdges) == pointInside);
+      // Negative zeros.
+      let square = polygonOf([[[-0.0, -0.0], [-0.0, 1.0], [1.0, 1.0], [1.0, -0.0]]]);
+      assert(at(square, 0.0, 0.0, planarEdges) == "on the boundary");
+      assert(at(square, 0.0, 0.5, planarEdges) == "on the boundary");
+      assert(at(square, 0.5, 0.0, planarEdges) == "on the boundary");
+      assert(at(square, -0.0, 1.0, planarEdges) == "on the boundary");
+      assert(at(square, 0.5, -0.0, planarEdges) == "on the boundary");
+      assert(at(square, 0.5, 0.5, planarEdges) == "inside");
+
+      let failures = new ListBuilder<String>();
+      var ring: List<Position> = [];
+      var count = 0;
+      for (let line of nearEdgeCaseText.split("\n")) {
+        let v = line.split(" ");
+        if (v[0] == "ring") {
+          let out = new ListBuilder<Position>();
+          for (var i = 1; i + 1 < v.length; i += 2) {
+            out.add(new Position(new LatLon(v[i].toFloat64() orelse panic(), v[i + 1].toFloat64() orelse panic())));
+          }
+          ring = out.toList();
+        } else if (v[0] == "at") {
+          let want = v[1].toInt32() orelse panic();
+          let point = new LatLon(v[2].toFloat64() orelse panic(), v[3].toFloat64() orelse panic());
+          let got = locateInRings(point, [ring], planarEdges).index;
+          count += 1;
+          if (got != want) { failures.add("${line}: ${got.toString()}"); }
+        }
+      }
+      assert(count > 300) { count.toString() }
       let shown = failures.toList().slice(0, failures.length.min(10)).join("; ") { (s: String): String => s };
       assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
     }

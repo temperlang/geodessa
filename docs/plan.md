@@ -109,6 +109,12 @@ Built and tested on all seven backends, plus Temper's interpreter, Lua
   method, and polygons by tracing arcs round the box, so holes become
   notches and separate parts stay separate. The tour simplifies and
   clips GeoJSON too, and the site shows both on Australia's coastline.
+- Exact orientation (`orientation.temper.md`): Shewchuk's adaptive
+  test, pure Temper, the same on every backend, so planar point in
+  polygon, windings, clipping's side tests, and simplification's
+  planar distances are decided exactly within rounding of edges; and
+  checking that holes lie inside their exterior ring
+  (`geoJsonHoleProblems`).
 
 ## Phase 1: geodesics and points
 
@@ -148,9 +154,8 @@ Left to do:
    format, winding, and point in polygon with an explicit edge model
    (planar, geodesic, rhumb), bounding boxes computed from shapes, and
    cutting at the antimeridian, simplification, and planar clipping are
-   built. Next: robust predicates (exact orientation, so
-   points within rounding of a planar edge are decided exactly),
-   checking that holes lie inside their exterior ring, clipping rhumb
+   built, with exact orientation for planar edges and hole checks.
+   Next: clipping rhumb
    edges (exact, as straight lines in Mercator's plane) and geodesic
    ones (whose box sides along parallels aren't geodesics, so they
    need a decision), Visvalingam and Whyatt's simplification (by

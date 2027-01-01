@@ -164,7 +164,8 @@ members are kept, in order. `formatGeoJson` and `geoJsonToTree` check
 the same rules and write the same bytes on every backend, round trips
 included. Windings the other way from RFC 7946's right-hand rule are
 reported (`geoJsonWindingProblems`) and fixed on request
-(`rewindGeoJson`), not refused, as RFC 7946 asks.
+(`rewindGeoJson`), not refused, as RFC 7946 asks, and so are holes not
+inside their exterior ring (`geoJsonHoleProblems`).
 
 Point in polygon ([src/point-in-polygon.temper.md](src/point-in-polygon.temper.md)):
 `Polygon.locate` and `MultiPolygon.locate` give `pointInside`,
@@ -174,7 +175,12 @@ longitude and latitude as RFC 7946 says GeoJSON's edges are, or
 `GeodesicEdgeModel` and `RhumbEdgeModel` on any ellipsoid, which wrap
 across the antimeridian and around the poles (by the right-hand rule
 for a ring around a pole). Holes, vertices, and rays through vertices are
-handled, and what counts as on an edge is documented there.
+handled, and what counts as on an edge is documented there. Planar
+edges are decided exactly, by Shewchuk's adaptive orientation test
+([src/orientation.temper.md](src/orientation.temper.md)), so a point
+within rounding of an edge is inside, outside, or on it as it truly
+is, on every backend alike; windings, clipping, and simplification's
+planar tests use it too.
 
 Bounding boxes ([src/bounds.temper.md](src/bounds.temper.md)):
 `geoJsonBounds` for any GeoJSON object, and `pathBounds` for lists of
@@ -323,6 +329,14 @@ where the report gives spheres. See
   antimeridian; and hand-written cases (rays through vertices, holes,
   polar caps, rings through a pole) and points a meter either side of
   each edge of geodesic polygons on WGS84.
+- **Exact orientation** by `scripts/orientation.py`, in exact rational
+  arithmetic: 12,288 points in grids a few ulps apart near lines
+  (Kettner and others' classroom examples), 160 triples near or on
+  lines, and, within rounding of edges, 321 points in polygons, 90
+  ring windings, 120 points on segments, 150 segments clipped near box
+  corners and sides, and 60 holes near their exterior ring, where
+  plain floating point gets a quarter of the grid and many of the rest
+  wrong.
 - **Bounding boxes and antimeridian cuts** by `scripts/antimeridian.py`:
   108 boxes (planar exactly; geodesic ones on a sphere by vector
   algebra, rhumb ones from first principles, longitudes by trying every
@@ -360,6 +374,9 @@ if it's missing, doi:10.5281/zenodo.32470):
     uv run scripts/utm.py
     uv run scripts/pip.py
     uv run scripts/antimeridian.py
+    uv run scripts/simplify.py
+    uv run scripts/clip.py
+    uv run scripts/orientation.py
     npm ci --prefix scripts/js && node scripts/js/dms.mjs
 
 The tour in [demos/](demos/README.md), the same small program in every

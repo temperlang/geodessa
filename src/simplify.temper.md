@@ -235,8 +235,9 @@ to the point leaves at `theta` to the edge, `d` long.
     let clamped(s: Float64, length: Float64): Float64 { s.max(0.0).min(length) }
 
 In the plane: to the nearer end when the point is beyond one, and
-otherwise by the cross product, exact when the differences are, so a
-point exactly on an edge is 0 from it.
+otherwise by the cross product, whose sign is exact (see
+orientation.temper.md), so a point is 0 from an edge exactly when it's
+on it.
 
     let planarToEdge(a: LatLon, b: LatLon, p: LatLon): Float64 {
       let dx = b.lon - a.lon;
@@ -247,7 +248,7 @@ point exactly on an edge is 0 from it.
       let qx = p.lon - b.lon;
       let qy = p.lat - b.lat;
       if (qx * dx + qy * dy >= 0.0) { return hypot(qx, qy); }
-      (dx * py - dy * px).abs() / hypot(dx, dy)
+      orient2d(a.lon, a.lat, b.lon, b.lat, p.lon, p.lat).abs() / hypot(dx, dy)
     }
 
 ## Douglas and Peucker
@@ -548,6 +549,30 @@ polygons, closed.
         }
       }
       assert(count > 150) { count.toString() }
+      let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
+      assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+    }
+
+Whether a position is on a planar edge is decided exactly (see
+orientation.temper.md), so a tolerance of 0 drops exactly those
+positions, even where the differences round; cases from
+scripts/orientation.py (orientation-cases.temper.md).
+
+    test("planar: positions within rounding of an edge") {
+      // On the line y = 3x, exactly, though the differences round.
+      let on = [[3.0 * 1234.5000000000064, 1234.5000000000064], [3.0 * 98.76562500000034, 98.76562500000034], [3.0 * 3.051757812500007e-5, 3.051757812500007e-5]];
+      assert(simplified(on, 0.0, planarEdges, false) == "${on[0][0].toString()},${on[0][1].toString()} ${on[2][0].toString()},${on[2][1].toString()}");
+      let failures = new ListBuilder<String>();
+      var count = 0;
+      for (let line of windCaseText.split("\n")) {
+        let v = line.split(" ");
+        if (v[0] != "onedge") { continue; }
+        let n = v.slice(1, v.length).map { x => x.toFloat64() orelse panic() };
+        let d = planarToEdge(new LatLon(n[1], n[2]), new LatLon(n[3], n[4]), new LatLon(n[5], n[6]));
+        count += 1;
+        if (isZero(d) != (n[0] == 1.0)) { failures.add("${line}: ${d.toString()}"); }
+      }
+      assert(count >= 120) { count.toString() }
       let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
       assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
     }

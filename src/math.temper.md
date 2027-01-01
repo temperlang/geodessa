@@ -20,7 +20,10 @@ Two values at once: a sine and cosine, or a sum and its error.
 
 ## Signs and zeros
 
-    let isZero(x: Float64): Boolean { x == 0.0 || x == -0.0 }
+Adding 0 makes -0 +0, as IEEE rounds, and leaves everything else as it
+is, so one comparison does for both zeros.
+
+    let isZero(x: Float64): Boolean { x + 0.0 == 0.0 }
 
     let isNan(x: Float64): Boolean { x == NaN }
 
@@ -42,7 +45,7 @@ below 0.0, and false for NaN.
 
 `x < 0` and `x >= 0` as IEEE says, with -0.0 counted as zero.
 
-    let lt0(x: Float64): Boolean { x < 0.0 && !isZero(x) }
+    let lt0(x: Float64): Boolean { x + 0.0 < 0.0 }
     let ge0(x: Float64): Boolean { !lt0(x) && !isNan(x) }
 
 The magnitude of `x` with the sign of `y`.

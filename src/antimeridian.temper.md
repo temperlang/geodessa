@@ -542,7 +542,7 @@ along a point on its east or west side is, and its corners.
         }
         ring.add(ring[0]);
         let closed = deduplicated(ring.toList());
-        if (closed.length >= 4 && !isZero(planarArea(closed))) { out.add(closed); }
+        if (closed.length >= 4 && planarAreaSign(closed) != 0) { out.add(closed); }
       }
       out.toList()
     }

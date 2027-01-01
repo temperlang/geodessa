@@ -168,9 +168,9 @@ that a parser can check:
   on, as RFC 7946 section 7.1 says), and nor are duplicate members in a
   GeoJSON object, which JSON parsers read in different ways.
 
-Two rules aren't checked: that holes lie inside their exterior ring,
-and the right-hand rule for windings, which parsers shouldn't reject
-for (see [Winding](#winding)). Other members are foreign members, kept
+Two rules aren't checked: that holes lie inside their exterior ring
+(see [Holes](#holes)), and the right-hand rule for windings, which
+parsers shouldn't reject for (see [Winding](#winding)). Other members are foreign members, kept
 as they are, and a foreign member's contents are never read as GeoJSON,
 whatever they look like.
 
@@ -858,8 +858,8 @@ as RFC 7946 reads rings; rings with no area aren't listed.
     }
 
     let windsWrong(ring: List<Position>, exterior: Boolean): Boolean {
-      let area = planarArea(ring);
-      if (exterior) { area < 0.0 } else { area > 0.0 }
+      let sign = planarAreaSign(ring);
+      if (exterior) { sign < 0 } else { sign > 0 }
     }
 
     let rewound(rings: List<List<Position>>): List<List<Position>> {
@@ -877,6 +877,137 @@ as RFC 7946 reads rings; rings with no area aren't listed.
       out.toList()
     }
 
+## Holes
+
+RFC 7946 says a polygon's other rings bound holes in the surface its
+exterior ring bounds, so each must be inside it. Parsers don't check
+that (it takes time in proportion to both rings' lengths), but
+`geoJsonHoleProblems` lists the paths of the holes that aren't, with
+planar edges, as GeoJSON's are, exactly (see orientation.temper.md).
+A hole may touch its exterior ring, at points or along edges, as long
+as no part of it is outside; a hole ring that runs between two points
+on the exterior ring, with no ring's vertex between, is decided at its
+midpoint. Holes meeting other holes aren't checked.
+
+    export let geoJsonHoleProblems(g: GeoJson): List<String> {
+      let out = new ListBuilder<String>();
+      holeProblems(g, "$", out);
+      out.toList()
+    }
+
+    let holeProblems(g: GeoJson, path: String, out: ListBuilder<String>): Void {
+      let at = member(path, "coordinates");
+      when (g) {
+        is Polygon -> holesOutside(g.rings, at, out);
+        is MultiPolygon -> for (var i = 0; i < g.polygons.length; i += 1) {
+          holesOutside(g.polygons[i], element(at, i), out);
+        }
+        is GeometryCollection -> for (var i = 0; i < g.geometries.length; i += 1) {
+          holeProblems(g.geometries[i], element(member(path, "geometries"), i), out);
+        }
+        is Feature -> do {
+          let geometry = g.geometry;
+          if (geometry != null) { holeProblems(geometry, member(path, "geometry"), out); }
+        }
+        is FeatureCollection -> for (var i = 0; i < g.features.length; i += 1) {
+          holeProblems(g.features[i], element(member(path, "features"), i), out);
+        }
+        else -> do {}
+      }
+    }
+
+    let holesOutside(rings: List<List<Position>>, path: String, out: ListBuilder<String>): Void {
+      for (var i = 1; i < rings.length; i += 1) {
+        if (holeOutside(rings[0], rings[i])) { out.add(element(path, i)); }
+      }
+    }
+
+A hole is outside in part when a vertex is outside, or an edge crosses
+an exterior edge, or an edge leaves between two points where it
+touches the exterior ring: its ends, or exterior vertices on it.
+
+    let holeOutside(exterior: List<Position>, hole: List<Position>): Boolean {
+      let rings = [exterior];
+      let on = new ListBuilder<Boolean>();
+      for (let p of hole) {
+        let where = locateInRings(p.point, rings, planarEdges);
+        if (where == pointOutside) { return true; }
+        on.add(where == pointOnBoundary);
+      }
+      let n = exterior.length;
+      for (var i = 0; i + 1 < hole.length; i += 1) {
+        let p = hole[i];
+        let q = hole[i + 1];
+        if (samePlace(p, q)) { continue; }
+        let touches = new ListBuilder<Position>();
+        for (var j = 0; j < n; j += 1) {
+          let r = exterior[j];
+          let s = exterior[(j + 1) % n];
+          if (samePlace(r, s)) { continue; }
+          if (crossesProperly(p, q, r, s)) { return true; }
+          if (strictlyOn(r, p, q)) { touches.add(r); }
+        }
+        // The touching points in order from p, then q.
+        touches.sort { (u: Position, v: Position): Int => compareAlong(p, q, u, v) };
+        let last = touches.length;
+        touches.add(q);
+        var from = p;
+        var fromOn = on[i];
+        for (var k = 0; k <= last; k += 1) {
+          let to = touches[k];
+          let toOn = k < last || on[i + 1];
+          if (fromOn && toOn && !alongRing(exterior, from, to)) {
+            let mid = new LatLon((from.lat + to.lat) / 2.0, (from.lon + to.lon) / 2.0);
+            if (locateInRings(mid, rings, planarEdges) == pointOutside) { return true; }
+          }
+          from = to;
+          fromOn = toOn;
+        }
+      }
+      false
+    }
+
+    let samePlace(p: Position, q: Position): Boolean { ieeeEq(p.lat, q.lat) && ieeeEq(p.lon, q.lon) }
+
+    let turnOf(a: Position, b: Position, c: Position): Int { signOf(orient2d(a.lon, a.lat, b.lon, b.lat, c.lon, c.lat)) }
+
+Whether the segments cross at a point inside both.
+
+    let crossesProperly(p: Position, q: Position, r: Position, s: Position): Boolean {
+      turnOf(p, q, r) * turnOf(p, q, s) < 0 && turnOf(r, s, p) * turnOf(r, s, q) < 0
+    }
+
+Whether `r` is on the segment from `p` to `q`, but not at its ends.
+
+    let strictlyOn(r: Position, p: Position, q: Position): Boolean {
+      turnOf(p, q, r) == 0 && !samePlace(r, p) && !samePlace(r, q) &&
+        signOf(r.lon - p.lon) * signOf(q.lon - r.lon) >= 0 && signOf(r.lat - p.lat) * signOf(q.lat - r.lat) >= 0
+    }
+
+Points on the segment from `p` to `q`, by how far along they are.
+
+    let compareAlong(p: Position, q: Position, u: Position, v: Position): Int {
+      let byLon = (q.lon - p.lon).abs() >= (q.lat - p.lat).abs();
+      if (byLon) { signOf(u.lon - v.lon) * signOf(q.lon - p.lon) } else { signOf(u.lat - v.lat) * signOf(q.lat - p.lat) }
+    }
+
+Whether the segment from `u` to `v` lies along one of the ring's edges.
+
+    let alongRing(ring: List<Position>, u: Position, v: Position): Boolean {
+      let n = ring.length;
+      for (var j = 0; j < n; j += 1) {
+        let r = ring[j];
+        let s = ring[(j + 1) % n];
+        if (samePlace(r, s)) { continue; }
+        if (onSegment(u, r, s) && onSegment(v, r, s)) { return true; }
+      }
+      false
+    }
+
+    let onSegment(u: Position, r: Position, s: Position): Boolean {
+      samePlace(u, r) || samePlace(u, s) || strictlyOn(u, r, s)
+    }
+
 Twice the signed area in the longitude and latitude plane,
 counterclockwise positive, by the shoelace formula, relative to the
 first position to keep the products small.
@@ -892,6 +1023,40 @@ first position to keep the products small.
         sum += (a.lon - x0) * (b.lat - y0) - (b.lon - x0) * (a.lat - y0);
       }
       sum
+    }
+
+The area's sign, exactly: the formula above, when it's farther from
+zero than its rounding error can reach (a bound of (2n + 8)ε times the
+sum of the products' magnitudes, ε being 2^-53, generous next to the
+usual analysis, to cover the bound's own rounding); otherwise an exact
+sum of `x y' - x' y` over the edges, as an expansion (see
+orientation.temper.md). Rings closed or not, as the formula doesn't
+care.
+
+    let planarAreaSign(ring: List<Position>): Int {
+      let n = ring.length;
+      if (n < 3) { return 0; }
+      let x0 = ring[0].lon;
+      let y0 = ring[0].lat;
+      var sum = 0.0;
+      var size = 0.0;
+      for (var i = 1; i + 1 < n; i += 1) {
+        let a = ring[i];
+        let b = ring[i + 1];
+        let left = (a.lon - x0) * (b.lat - y0);
+        let right = (b.lon - x0) * (a.lat - y0);
+        sum += left - right;
+        size += left.abs() + right.abs();
+      }
+      if (sum.abs() > (2.0 * n.toFloat64() + 8.0) * epsilon * size) { return signOf(sum); }
+      let e = new ListBuilder<Float64>();
+      for (var i = 0; i < n; i += 1) {
+        let a = ring[i];
+        let b = ring[(i + 1) % n];
+        addProduct(e, a.lon, b.lat);
+        addProduct(e, -b.lon, a.lat);
+      }
+      if (e.length == 0) { 0 } else { signOf(e[e.length - 1]) }
     }
 
 ## Tests
@@ -1447,3 +1612,95 @@ is fine).
       assert(geoJsonWindingProblems(flat).length == 0);
     }
 
+
+Rings near or on a line wind exactly as their signed area says, in
+exact arithmetic (see orientation.temper.md); cases from
+scripts/orientation.py (orientation-cases.temper.md).
+
+    test("winding within rounding of a line") {
+      // On the line y = 3x, exactly, though the differences round.
+      let xs = [1234.5000000000064, 3.051757812500007e-5, 0.7500000000000018, 98.76562500000034];
+      let flat = new ListBuilder<Position>();
+      for (let x of xs) { flat.add(new Position(new LatLon(3.0 * x, x))); }
+      flat.add(flat[0]);
+      assert(planarAreaSign(flat.toList()) == 0);
+      assert(geoJsonWindingProblems(new Polygon([flat.toList()])).length == 0);
+      let failures = new ListBuilder<String>();
+      var count = 0;
+      for (let line of windCaseText.split("\n")) {
+        let v = line.split(" ");
+        if (v[0] != "wind") { continue; }
+        let want = v[1].toInt32() orelse panic();
+        let ring = new ListBuilder<Position>();
+        for (var i = 2; i + 1 < v.length; i += 2) {
+          ring.add(new Position(new LatLon(v[i].toFloat64() orelse panic(), v[i + 1].toFloat64() orelse panic())));
+        }
+        let r = ring.toList();
+        count += 1;
+        if (planarAreaSign(r) != want || windsWrong(r, true) != (want < 0) || windsWrong(r, false) != (want > 0)) {
+          failures.add("${line}: ${planarAreaSign(r).toString()}");
+        }
+      }
+      assert(count >= 90) { count.toString() }
+      let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
+      assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+    }
+
+    test("holes inside their exterior ring") {
+      for (let text of rfcExamples) {
+        assert(geoJsonHoleProblems(parsed(text)).length == 0) { text }
+      }
+      let holed = fn (exterior: String, hole: String): Int {
+        geoJsonHoleProblems(parsed("{\"type\":\"Polygon\",\"coordinates\":[${exterior},${hole}]}")).length
+      };
+      let square = "[[0,0],[10,0],[10,10],[0,10],[0,0]]";
+      assert(holed(square, "[[2,2],[2,4],[4,4],[4,2],[2,2]]") == 0);
+      assert(holed(square, "[[20,20],[20,21],[21,21],[20,20]]") == 1);
+      assert(holed(square, "[[8,8],[12,8],[12,9],[8,8]]") == 1);
+      // Touching at a corner, along a side, or all along the ring: inside.
+      assert(holed(square, "[[0,0],[2,1],[1,2],[0,0]]") == 0);
+      assert(holed(square, "[[0,2],[0,4],[2,3],[0,2]]") == 0);
+      assert(holed(square, square) == 0);
+      // A U, with a hole across its gap: its vertices are in the arms,
+      // or on their sides, but its edges cross the gap.
+      let u = "[[0,0],[10,0],[10,10],[7,10],[7,3],[3,3],[3,10],[0,10],[0,0]]";
+      assert(holed(u, "[[1,5],[9,5],[9,6],[1,5]]") == 1);
+      assert(holed(u, "[[3,8],[7,8],[7,9],[3,8]]") == 1);
+      assert(holed(u, "[[1,1],[9,1],[9,2],[1,1]]") == 0);
+      // Along the gap's floor, and through its corners: on the boundary.
+      assert(holed(u, "[[1,3],[9,3],[9,1],[1,1],[1,3]]") == 0);
+      // A vertex in the gap, and edges across its mouth.
+      assert(holed(u, "[[1,1],[5,5],[9,1],[1,1]]") == 1);
+      assert(holed(u, "[[1,10],[9,10],[9,9],[1,9],[1,10]]") == 1);
+      // A V-shaped notch whose tip touches an edge: inside.
+      assert(holed("[[0,0],[6,0],[6,6],[4,6],[3,3],[2,6],[0,6],[0,0]]", "[[1,3],[5,3],[3,1],[1,3]]") == 0);
+      let g = parsed("{\"type\":\"MultiPolygon\",\"coordinates\":[[${square}],[${square},[[2,2],[2,4],[4,4],[2,2]],[[11,2],[11,4],[14,4],[11,2]]]]}");
+      let problems = geoJsonHoleProblems(g).join(" ") { s => s };
+      assert(problems == "$['coordinates'][1][2]") { problems }
+
+      let failures = new ListBuilder<String>();
+      var want = -1;
+      var rings = new ListBuilder<List<Position>>();
+      var count = 0;
+      for (let line of nearEdgeCaseText.split("\n")) {
+        let v = line.split(" ");
+        if (v[0] == "holes") {
+          want = v[1].toInt32() orelse panic();
+          rings = new ListBuilder<List<Position>>();
+        } else if (v[0] == "ring" && want >= 0) {
+          let ring = new ListBuilder<Position>();
+          for (var i = 1; i + 1 < v.length; i += 2) {
+            ring.add(new Position(new LatLon(v[i].toFloat64() orelse panic(), v[i + 1].toFloat64() orelse panic())));
+          }
+          rings.add(ring.toList());
+          if (rings.length == 2) {
+            count += 1;
+            let got = geoJsonHoleProblems(new Polygon(rings.toList())).length;
+            if (got != want) { failures.add("${line}: ${got.toString()}, not ${want.toString()}"); }
+          }
+        }
+      }
+      assert(count >= 60) { count.toString() }
+      let shown = failures.toList().slice(0, failures.length.min(5)).join("; ") { (s: String): String => s };
+      assert(failures.length == 0) { "${failures.length.toString()} failures: ${shown}" }
+    }
